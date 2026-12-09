@@ -272,7 +272,8 @@ class ScreenshotExtractorService {
       category: matched.category,
       type: matched.transactionType,
       note: resolvedNote,
-      bankAccount: (matched.bankAccount != null && matched.bankAccount!.isNotEmpty)
+      bankAccount:
+          (matched.bankAccount != null && matched.bankAccount!.isNotEmpty)
           ? matched.bankAccount
           : extracted.bankAccount,
       confidence: extracted.amount > 0 ? 0.96 : extracted.confidence,
@@ -360,7 +361,10 @@ class ScreenshotExtractorService {
     String bankAccount = BankBalanceService.instance.defaultBankSync;
     if (RegExp(r'\bsbi\b|state bank', caseSensitive: false).hasMatch(lower)) {
       bankAccount = 'SBI';
-    } else if (RegExp(r'\bcanara\b|cnrb', caseSensitive: false).hasMatch(lower)) {
+    } else if (RegExp(
+      r'\bcanara\b|cnrb',
+      caseSensitive: false,
+    ).hasMatch(lower)) {
       bankAccount = 'Canara Bank';
     } else if (RegExp(r'\bhdfc\b', caseSensitive: false).hasMatch(lower)) {
       bankAccount = 'HDFC';

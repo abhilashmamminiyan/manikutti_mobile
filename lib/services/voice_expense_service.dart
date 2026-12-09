@@ -289,7 +289,8 @@ class VoiceExpenseService {
       throw Exception('Transcript is empty');
     }
 
-    final preferredDefaultBank = (overrideBank != null && overrideBank.isNotEmpty)
+    final preferredDefaultBank =
+        (overrideBank != null && overrideBank.isNotEmpty)
         ? overrideBank
         : await BankBalanceService.instance.getDefaultBank();
 
@@ -431,7 +432,8 @@ class VoiceExpenseService {
         lowerClean.contains('canara') ||
         lowerClean.contains('കാനറ') ||
         lowerClean.contains('എസ്.ബി.ഐ');
-    final String bankAccount = (!explicitBankInSpeech &&
+    final String bankAccount =
+        (!explicitBankInSpeech &&
             overrideBank != null &&
             overrideBank.isNotEmpty)
         ? overrideBank

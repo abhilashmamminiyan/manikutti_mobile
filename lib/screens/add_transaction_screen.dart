@@ -62,7 +62,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           (existing.bankAccount != null && existing.bankAccount!.isNotEmpty)
           ? existing.bankAccount!
           : BankBalanceService.instance.defaultBankSync;
-      _selectedDate = DateTime.tryParse(existing.date)?.toLocal() ?? DateTime.now();
+      _selectedDate =
+          DateTime.tryParse(existing.date)?.toLocal() ?? DateTime.now();
     } else {
       _selectedCategory = _expenseCategories.first;
       _loadDefaultBank();

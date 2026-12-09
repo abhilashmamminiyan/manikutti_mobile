@@ -177,10 +177,7 @@ class _PayeeRulesScreenState extends State<PayeeRulesScreen> {
                           value: 'Canara Bank',
                           child: Text('Canara Bank'),
                         ),
-                        DropdownMenuItem(
-                          value: 'SBI',
-                          child: Text('SBI'),
-                        ),
+                        DropdownMenuItem(value: 'SBI', child: Text('SBI')),
                       ],
                       onChanged: (v) {
                         if (v != null) setModalState(() => bankSelection = v);

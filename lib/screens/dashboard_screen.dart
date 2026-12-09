@@ -4248,179 +4248,190 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   },
                                   child: Container(
                                     margin: const EdgeInsets.only(bottom: 12),
-                                  decoration: BoxDecoration(
-                                    color: isPaper
-                                        ? (isDark
-                                              ? AppTheme.paperDarkCard
-                                              : AppTheme.paperCard)
-                                        : (isDark
-                                              ? AppTheme
-                                                    .darkSurfaceContainerLowest
-                                              : AppTheme
-                                                    .surfaceContainerLowest),
-                                    borderRadius: BorderRadius.circular(
-                                      isPaper ? 14 : 20,
-                                    ),
-                                    boxShadow: isPaper
-                                        ? AppTheme.paperCardShadow
-                                        : AppTheme.ambientCardShadow,
-                                    border: Border.all(
+                                    decoration: BoxDecoration(
                                       color: isPaper
                                           ? (isDark
-                                                ? const Color(0xFF383A40)
-                                                : const Color(0xFFE2DDD5))
+                                                ? AppTheme.paperDarkCard
+                                                : AppTheme.paperCard)
                                           : (isDark
-                                                ? const Color(0xFF2C3233)
-                                                : AppTheme.outlineVariant
-                                                      .withOpacity(0.18)),
-                                      width: isPaper ? 1.2 : 1.0,
-                                    ),
-                                  ),
-                                  padding: const EdgeInsets.all(16.0),
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.all(12),
-                                        decoration: BoxDecoration(
-                                          color: isPaper
-                                              ? (isDark
-                                                    ? const Color(0xFF1E2024)
-                                                    : AppTheme
-                                                          .paperContainerLow)
-                                              : _getCategoryColor(
-                                                  t.type,
-                                                ).withOpacity(0.12),
-                                          shape: BoxShape.circle,
-                                          border: isPaper
-                                              ? Border.all(
-                                                  color: isDark
-                                                      ? const Color(0xFF383A40)
-                                                      : const Color(0xFFE2DDD5),
-                                                )
-                                              : null,
-                                        ),
-                                        child: Icon(
-                                          _getCategoryIcon(t.category),
-                                          color: isPaper
-                                              ? (isDark
-                                                    ? AppTheme.paperTabBlue
-                                                    : AppTheme.paperInkNavy)
-                                              : _getCategoryColor(t.type),
-                                          size: 20,
-                                        ),
+                                                ? AppTheme
+                                                      .darkSurfaceContainerLowest
+                                                : AppTheme
+                                                      .surfaceContainerLowest),
+                                      borderRadius: BorderRadius.circular(
+                                        isPaper ? 14 : 20,
                                       ),
-                                      const SizedBox(width: 14),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              t.note.isNotEmpty
-                                                  ? t.note
-                                                  : t.category,
-                                              style: theme.textTheme.titleSmall
-                                                  ?.copyWith(
-                                                    fontWeight: FontWeight.w700,
+                                      boxShadow: isPaper
+                                          ? AppTheme.paperCardShadow
+                                          : AppTheme.ambientCardShadow,
+                                      border: Border.all(
+                                        color: isPaper
+                                            ? (isDark
+                                                  ? const Color(0xFF383A40)
+                                                  : const Color(0xFFE2DDD5))
+                                            : (isDark
+                                                  ? const Color(0xFF2C3233)
+                                                  : AppTheme.outlineVariant
+                                                        .withOpacity(0.18)),
+                                        width: isPaper ? 1.2 : 1.0,
+                                      ),
+                                    ),
+                                    padding: const EdgeInsets.all(16.0),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.all(12),
+                                          decoration: BoxDecoration(
+                                            color: isPaper
+                                                ? (isDark
+                                                      ? const Color(0xFF1E2024)
+                                                      : AppTheme
+                                                            .paperContainerLow)
+                                                : _getCategoryColor(
+                                                    t.type,
+                                                  ).withOpacity(0.12),
+                                            shape: BoxShape.circle,
+                                            border: isPaper
+                                                ? Border.all(
                                                     color: isDark
-                                                        ? AppTheme.darkOnSurface
-                                                        : AppTheme.onSurface,
-                                                  ),
-                                            ),
-                                            const SizedBox(height: 4),
-                                            Row(
-                                              children: [
-                                                Text(
-                                                  '$formattedDate • ${t.type}',
-                                                  style: theme
-                                                      .textTheme
-                                                      .bodySmall
-                                                      ?.copyWith(
-                                                        color: isDark
-                                                            ? AppTheme
-                                                                  .darkOnSurfaceVariant
-                                                            : AppTheme
-                                                                  .onSurfaceVariant
-                                                                  .withOpacity(
-                                                                    0.7,
-                                                                  ),
-                                                        fontSize: 11,
-                                                      ),
-                                                ),
-                                                if (t.type == 'Family' &&
-                                                    t.addedBy != null) ...[
+                                                        ? const Color(
+                                                            0xFF383A40,
+                                                          )
+                                                        : const Color(
+                                                            0xFFE2DDD5,
+                                                          ),
+                                                  )
+                                                : null,
+                                          ),
+                                          child: Icon(
+                                            _getCategoryIcon(t.category),
+                                            color: isPaper
+                                                ? (isDark
+                                                      ? AppTheme.paperTabBlue
+                                                      : AppTheme.paperInkNavy)
+                                                : _getCategoryColor(t.type),
+                                            size: 20,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 14),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                t.note.isNotEmpty
+                                                    ? t.note
+                                                    : t.category,
+                                                style: theme
+                                                    .textTheme
+                                                    .titleSmall
+                                                    ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color: isDark
+                                                          ? AppTheme
+                                                                .darkOnSurface
+                                                          : AppTheme.onSurface,
+                                                    ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Row(
+                                                children: [
                                                   Text(
-                                                    ' • ${_getMemberNickname(t.addedBy!)}',
+                                                    '$formattedDate • ${t.type}',
                                                     style: theme
                                                         .textTheme
                                                         .bodySmall
                                                         ?.copyWith(
-                                                          color: isPaper
+                                                          color: isDark
                                                               ? AppTheme
-                                                                    .paperLeatherMid
+                                                                    .darkOnSurfaceVariant
                                                               : AppTheme
-                                                                    .primary,
+                                                                    .onSurfaceVariant
+                                                                    .withOpacity(
+                                                                      0.7,
+                                                                    ),
                                                           fontSize: 11,
-                                                          fontWeight:
-                                                              FontWeight.w600,
                                                         ),
                                                   ),
+                                                  if (t.type == 'Family' &&
+                                                      t.addedBy != null) ...[
+                                                    Text(
+                                                      ' • ${_getMemberNickname(t.addedBy!)}',
+                                                      style: theme
+                                                          .textTheme
+                                                          .bodySmall
+                                                          ?.copyWith(
+                                                            color: isPaper
+                                                                ? AppTheme
+                                                                      .paperLeatherMid
+                                                                : AppTheme
+                                                                      .primary,
+                                                            fontSize: 11,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                          ),
+                                                    ),
+                                                  ],
                                                 ],
-                                              ],
-                                            ),
-                                          ],
+                                              ),
+                                            ],
+                                          ),
                                         ),
-                                      ),
-                                      Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.end,
-                                        children: [
-                                          Text(
-                                            '${t.type == 'Income' ? '+' : '-'}₹${t.amount.toStringAsFixed(2)}',
-                                            style: theme.textTheme.titleMedium?.copyWith(
-                                              fontFamily: isPaper
-                                                  ? 'JetBrains Mono'
-                                                  : null,
-                                              fontWeight: FontWeight.w800,
-                                              color: t.type == 'Income'
+                                        Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.end,
+                                          children: [
+                                            Text(
+                                              '${t.type == 'Income' ? '+' : '-'}₹${t.amount.toStringAsFixed(2)}',
+                                              style: theme.textTheme.titleMedium?.copyWith(
+                                                fontFamily: isPaper
+                                                    ? 'JetBrains Mono'
+                                                    : null,
+                                                fontWeight: FontWeight.w800,
+                                                color: t.type == 'Income'
+                                                    ? (isPaper
+                                                          ? AppTheme
+                                                                .paperStampGreen
+                                                          : const Color(
+                                                              0xFF10B981,
+                                                            ))
+                                                    : (t.type == 'Family'
+                                                          ? (isPaper
+                                                                ? AppTheme
+                                                                      .paperTabBlue
+                                                                : AppTheme
+                                                                      .primary)
+                                                          : (isPaper
+                                                                ? AppTheme
+                                                                      .paperStampRed
+                                                                : AppTheme
+                                                                      .error)),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Icon(
+                                              t.synced
+                                                  ? Icons.cloud_done_rounded
+                                                  : Icons.cloud_off_rounded,
+                                              size: 14,
+                                              color: t.synced
                                                   ? (isPaper
                                                         ? AppTheme
                                                               .paperStampGreen
                                                         : const Color(
                                                             0xFF10B981,
                                                           ))
-                                                  : (t.type == 'Family'
-                                                        ? (isPaper
-                                                              ? AppTheme
-                                                                    .paperTabBlue
-                                                              : AppTheme
-                                                                    .primary)
-                                                        : (isPaper
-                                                              ? AppTheme
-                                                                    .paperStampRed
-                                                              : AppTheme
-                                                                    .error)),
+                                                  : (isPaper
+                                                        ? AppTheme.paperTabPeach
+                                                        : AppTheme.secondary),
                                             ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Icon(
-                                            t.synced
-                                                ? Icons.cloud_done_rounded
-                                                : Icons.cloud_off_rounded,
-                                            size: 14,
-                                            color: t.synced
-                                                ? (isPaper
-                                                      ? AppTheme.paperStampGreen
-                                                      : const Color(0xFF10B981))
-                                                : (isPaper
-                                                      ? AppTheme.paperTabPeach
-                                                      : AppTheme.secondary),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
+                                          ],
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
                                 );
                               },
                             ),

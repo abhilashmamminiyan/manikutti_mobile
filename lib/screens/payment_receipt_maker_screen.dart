@@ -76,7 +76,8 @@ class _PaymentReceiptMakerScreenState extends State<PaymentReceiptMakerScreen> {
 
   Future<String?> _captureReceiptPng() async {
     final boundary =
-        _receiptKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+        _receiptKey.currentContext?.findRenderObject()
+            as RenderRepaintBoundary?;
     if (boundary == null) return null;
 
     final image = await boundary.toImage(pixelRatio: 3.0);

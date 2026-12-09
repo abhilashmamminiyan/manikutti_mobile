@@ -673,7 +673,8 @@ class SettingsScreen extends StatelessWidget {
                       future: BankBalanceService.instance.getDefaultBank(),
                       builder: (ctx, snap) {
                         final currentBank =
-                            snap.data ?? BankBalanceService.instance.defaultBankSync;
+                            snap.data ??
+                            BankBalanceService.instance.defaultBankSync;
                         return ListTile(
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 20,
@@ -745,7 +746,9 @@ class SettingsScreen extends StatelessWidget {
                             await showDialog<void>(
                               context: ctx,
                               builder: (dCtx) => AlertDialog(
-                                title: const Text('Account Last-4 Digits (SMS)'),
+                                title: const Text(
+                                  'Account Last-4 Digits (SMS)',
+                                ),
                                 content: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
@@ -811,7 +814,8 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
                 ValueListenableBuilder<bool>(
-                  valueListenable: FeatureFlagService.instance.simpleModeNotifier,
+                  valueListenable:
+                      FeatureFlagService.instance.simpleModeNotifier,
                   builder: (context, simpleOn, _) {
                     return SwitchListTile.adaptive(
                       contentPadding: const EdgeInsets.symmetric(

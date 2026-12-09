@@ -29,7 +29,9 @@ void main() {
     });
 
     test('persists bank last-4 digits and switches default bank', () async {
-      await BankBalanceService.instance.setDefaultBank(TransactionModel.bankSbi);
+      await BankBalanceService.instance.setDefaultBank(
+        TransactionModel.bankSbi,
+      );
       expect(
         await BankBalanceService.instance.getDefaultBank(),
         equals(TransactionModel.bankSbi),
@@ -104,16 +106,22 @@ void main() {
       SharedPreferences.setMockInitialValues({});
     });
 
-    test('Admin keeps full personal ledger access even if server sends partial map', () async {
-      await FeatureFlagService.instance.clear();
-      await FeatureFlagService.instance.updateFromServer(
-        roleName: 'Admin',
-        permissions: {'bank_balances': false, 'salary_tracking': false},
-        aiEnabled: true,
-      );
-      expect(FeatureFlagService.instance.hasPersonalLedger, isTrue);
-      expect(FeatureFlagService.instance.isEnabled(FeatureKeys.bankBalances), isTrue);
-    });
+    test(
+      'Admin keeps full personal ledger access even if server sends partial map',
+      () async {
+        await FeatureFlagService.instance.clear();
+        await FeatureFlagService.instance.updateFromServer(
+          roleName: 'Admin',
+          permissions: {'bank_balances': false, 'salary_tracking': false},
+          aiEnabled: true,
+        );
+        expect(FeatureFlagService.instance.hasPersonalLedger, isTrue);
+        expect(
+          FeatureFlagService.instance.isEnabled(FeatureKeys.bankBalances),
+          isTrue,
+        );
+      },
+    );
 
     test('persists Simple Daily View toggle', () async {
       await FeatureFlagService.instance.setSimpleMode(true);

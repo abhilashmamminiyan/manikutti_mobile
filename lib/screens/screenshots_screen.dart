@@ -124,7 +124,9 @@ class _ScreenshotsScreenState extends State<ScreenshotsScreen> {
                           );
                         },
                         icon: const Icon(Icons.receipt_long_rounded),
-                        label: const Text('Create Payment Receipt (Forgot Screenshot)'),
+                        label: const Text(
+                          'Create Payment Receipt (Forgot Screenshot)',
+                        ),
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 13),
                           shape: RoundedRectangleBorder(

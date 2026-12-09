@@ -44,34 +44,40 @@ void main() {
       expect(matched.target, ScreenshotLedgerTarget.personal);
     });
 
-    test('payee rule overrides default/AI category and sets Home Loan + Family target', () {
-      const ocr = '''
+    test(
+      'payee rule overrides default/AI category and sets Home Loan + Family target',
+      () {
+        const ocr = '''
       Google Pay
       Paid to Nisha
       9123456789
       ₹12,500
       ''';
 
-      final extractor = ScreenshotExtractorService.instance;
-      final base = extractor.extractLocally(ocr);
-      final overridden = extractor.applyPayeeRuleSync(
-        base.copyWith(category: 'Food'),
-        [athulyaRule, momNishaRule],
-      );
+        final extractor = ScreenshotExtractorService.instance;
+        final base = extractor.extractLocally(ocr);
+        final overridden = extractor.applyPayeeRuleSync(
+          base.copyWith(category: 'Food'),
+          [athulyaRule, momNishaRule],
+        );
 
-      expect(overridden.amount, 12500);
-      expect(overridden.category, 'Home Loan');
-      expect(overridden.suggestedTarget, ScreenshotLedgerTarget.homeLoan);
-      expect(overridden.linkedDueTitle, 'Home loan');
-      expect(overridden.transferToMember, 'Nisha');
-      expect(overridden.source, 'payee_rule');
-    });
+        expect(overridden.amount, 12500);
+        expect(overridden.category, 'Home Loan');
+        expect(overridden.suggestedTarget, ScreenshotLedgerTarget.homeLoan);
+        expect(overridden.linkedDueTitle, 'Home loan');
+        expect(overridden.transferToMember, 'Nisha');
+        expect(overridden.source, 'payee_rule');
+      },
+    );
 
-    test('CategoryService includes Savings, Emergency Fund, and Home Loan so Food fallback does not happen', () {
-      expect(CategoryService.defaultCategories, contains('Savings'));
-      expect(CategoryService.defaultCategories, contains('Emergency Fund'));
-      expect(CategoryService.defaultCategories, contains('Home Loan'));
-      expect(CategoryService.defaultCategories, contains('Loan/EMI'));
-    });
+    test(
+      'CategoryService includes Savings, Emergency Fund, and Home Loan so Food fallback does not happen',
+      () {
+        expect(CategoryService.defaultCategories, contains('Savings'));
+        expect(CategoryService.defaultCategories, contains('Emergency Fund'));
+        expect(CategoryService.defaultCategories, contains('Home Loan'));
+        expect(CategoryService.defaultCategories, contains('Loan/EMI'));
+      },
+    );
   });
 }
