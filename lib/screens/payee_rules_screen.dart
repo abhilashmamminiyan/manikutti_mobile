@@ -60,6 +60,7 @@ class _PayeeRulesScreenState extends State<PayeeRulesScreen> {
     }
     ScreenshotLedgerTarget target =
         existing?.target ?? ScreenshotLedgerTarget.personal;
+    String bankSelection = existing?.bankAccount ?? 'Auto';
 
     await showModalBottomSheet<void>(
       context: context,
@@ -159,6 +160,33 @@ class _PayeeRulesScreenState extends State<PayeeRulesScreen> {
                       },
                     ),
                     const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: bankSelection,
+                      decoration: InputDecoration(
+                        labelText: 'Default Bank Account',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'Auto',
+                          child: Text('Auto (Primary Bank / OCR)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'Canara Bank',
+                          child: Text('Canara Bank'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'SBI',
+                          child: Text('SBI'),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setModalState(() => bankSelection = v);
+                      },
+                    ),
+                    const SizedBox(height: 12),
                     TextField(
                       controller: dueCtrl,
                       decoration: InputDecoration(
@@ -229,6 +257,9 @@ class _PayeeRulesScreenState extends State<PayeeRulesScreen> {
                           customNote: noteCtrl.text.trim().isEmpty
                               ? null
                               : noteCtrl.text.trim(),
+                          bankAccount: bankSelection == 'Auto'
+                              ? null
+                              : bankSelection,
                         );
 
                         await ScreenshotPayeeRuleService.instance.saveRule(

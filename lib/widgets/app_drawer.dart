@@ -7,6 +7,7 @@ import '../screens/bills_dashboard.dart';
 import '../screens/loans_emi_screen.dart';
 import '../screens/home_loan_screen.dart';
 import '../screens/mobile_recharges_screen.dart';
+import '../screens/payment_receipt_maker_screen.dart';
 import '../screens/screenshots_screen.dart';
 import '../screens/bank_statement_screen.dart';
 import '../services/api_service.dart';
@@ -337,7 +338,7 @@ class AppDrawer extends StatelessWidget {
                             );
                           },
                         ),
-                      if (flags.isEnabled(FeatureKeys.screenshots))
+                      if (flags.isEnabled(FeatureKeys.screenshots)) ...[
                         _buildDrawerItem(
                           context: context,
                           icon: Icons.image_search_rounded,
@@ -351,6 +352,22 @@ class AppDrawer extends StatelessWidget {
                             );
                           },
                         ),
+                        _buildDrawerItem(
+                          context: context,
+                          icon: Icons.receipt_rounded,
+                          title: 'Receipt Maker',
+                          onTap: () {
+                            Navigator.pop(context);
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    const PaymentReceiptMakerScreen(),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
                       if (flags.isEnabled(FeatureKeys.bankStatement))
                         _buildDrawerItem(
                           context: context,

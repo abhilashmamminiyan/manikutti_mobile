@@ -14,6 +14,9 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
 import java.security.MessageDigest
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -64,7 +67,7 @@ data class ParsedSmsTransaction(
                 type = obj.optString("type", "Expense"),
                 category = obj.optString("category", "Other"),
                 merchant = obj.optString("merchant", "Bank Transaction"),
-                bankAccount = obj.optString("bankAccount", "SBI"),
+                bankAccount = obj.optString("bankAccount", "Canara Bank"),
                 availableBalance = if (balVal != null && !balVal.isNaN()) balVal else null,
                 isEmi = obj.optBoolean("isEmi", false),
                 rawBody = obj.optString("rawBody", ""),
@@ -190,34 +193,79 @@ object SmsParserHelper {
     }
 
     private fun detectBank(context: Context, senderLower: String, bodyLower: String): String {
-        if (bodyLower.contains("canara") || senderLower.contains("cnrb") || senderLower.contains("canara")) {
+        val flutterPrefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+        val canaraDigits = (flutterPrefs.getString("flutter.bank_digits_canara", "") ?: "").trim()
+        val sbiDigits = (flutterPrefs.getString("flutter.bank_digits_sbi", "") ?: "").trim()
+
+        if (canaraDigits.length >= 3 && bodyLower.contains(canaraDigits.lowercase(Locale.US))) {
             return "Canara Bank"
         }
-        if (bodyLower.contains("sbi") || bodyLower.contains("state bank") || senderLower.contains("sbi")) {
+        if (sbiDigits.length >= 3 && bodyLower.contains(sbiDigits.lowercase(Locale.US))) {
             return "SBI"
         }
-        val flutterPrefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
-        return flutterPrefs.getString("flutter.selected_bank_account", "SBI") ?: "SBI"
+
+        if (bodyLower.contains("canara") ||
+            bodyLower.contains("cnrb") ||
+            bodyLower.contains("syndicate") ||
+            senderLower.contains("cnrb") ||
+            senderLower.contains("canbnk") ||
+            senderLower.contains("canara") ||
+            senderLower.contains("syndi")
+        ) {
+            return "Canara Bank"
+        }
+        if (bodyLower.contains("sbi") ||
+            bodyLower.contains("state bank") ||
+            senderLower.contains("sbi")
+        ) {
+            return "SBI"
+        }
+        return flutterPrefs.getString("flutter.selected_bank_account", "Canara Bank") ?: "Canara Bank"
     }
 
-    fun matchesConfiguredEmiAmount(context: Context, amount: Double): Boolean {
-        if (amount <= 0) return false
+    private fun findMatchedEmiRule(context: Context, amount: Double, bodyLower: String): JSONObject? {
+        if (amount <= 0) return null
         val flutterPrefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+        val hasEmiKeyword = EMI_KEYWORDS.any { bodyLower.contains(it) }
+        val tolerance = if (hasEmiKeyword) 10.0 else 2.0
+
+        val rulesRaw = flutterPrefs.getString("flutter.configured_emi_rules_v1", "") ?: ""
+        if (rulesRaw.isNotEmpty()) {
+            try {
+                val arr = JSONArray(rulesRaw)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val targetAmt = obj.optDouble("amount", 0.0)
+                    if (targetAmt > 0 && abs(targetAmt - amount) <= tolerance) {
+                        return obj
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+
         val emiAmountsCsv = flutterPrefs.getString("flutter.configured_emi_amounts", "") ?: ""
         if (emiAmountsCsv.isNotEmpty()) {
             for (token in emiAmountsCsv.split(",")) {
                 val target = token.trim().toDoubleOrNull()
-                if (target != null && target > 0 && abs(target - amount) <= 1.0) {
-                    return true
+                if (target != null && target > 0 && abs(target - amount) <= tolerance) {
+                    return JSONObject().apply {
+                        put("amount", target)
+                        put("loanKey", "")
+                        put("title", "EMI Payment")
+                    }
                 }
             }
         }
-        return false
+        return null
+    }
+
+    fun matchesConfiguredEmiAmount(context: Context, amount: Double, bodyLower: String = ""): Boolean {
+        return findMatchedEmiRule(context, amount, bodyLower) != null
     }
 
     private fun detectIsEmi(context: Context, bodyLower: String, amount: Double): Boolean {
         if (EMI_KEYWORDS.any { bodyLower.contains(it) }) return true
-        return matchesConfiguredEmiAmount(context, amount)
+        return matchesConfiguredEmiAmount(context, amount, bodyLower)
     }
 
     private fun guessCategory(bodyLower: String, merchant: String, type: String): String {
@@ -261,18 +309,24 @@ object SmsParserHelper {
      * Returns the logged transaction (with isEmi = true) if auto-logged, or null otherwise.
      */
     fun autoLogIfExactEmi(context: Context, tx: ParsedSmsTransaction): ParsedSmsTransaction? {
-        if (tx.type != "Expense" || !matchesConfiguredEmiAmount(context, tx.amount)) {
+        val bodyLower = tx.rawBody.lowercase(Locale.US)
+        val matchedRule = findMatchedEmiRule(context, tx.amount, bodyLower)
+        if (tx.type != "Expense" || matchedRule == null) {
             return null
         }
         val prefs = context.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE)
         if (!markSeenIfNew(prefs, tx.id)) {
             return null
         }
+        val ruleTitle = matchedRule.optString("title", "").trim()
+        val ruleBank = matchedRule.optString("bankAccount", "").trim()
         val emiTx = tx.copy(
             isEmi = true,
-            category = if (tx.category == "Other") "EMI" else tx.category
+            category = "EMI",
+            merchant = if (ruleTitle.isNotEmpty()) ruleTitle else tx.merchant,
+            bankAccount = if (ruleBank.isNotEmpty()) ruleBank else tx.bankAccount
         )
-        logTransactionDirectly(context, emiTx)
+        logTransactionDirectly(context, emiTx, matchedLoanKey = matchedRule.optString("loanKey", ""))
         return emiTx
     }
 
@@ -338,7 +392,7 @@ object SmsParserHelper {
         return item
     }
 
-    fun logTransactionDirectly(context: Context, item: ParsedSmsTransaction) {
+    fun logTransactionDirectly(context: Context, item: ParsedSmsTransaction, matchedLoanKey: String = "") {
         val flutterPrefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
         val userEmail = flutterPrefs.getString("flutter.user_email", null) ?: "Self"
         val familyCode = flutterPrefs.getString("flutter.family_code", null)
@@ -388,20 +442,110 @@ object SmsParserHelper {
             editor.putString("flutter.sms_latest_balance_date_${item.bankAccount}", utcIsoTimestamp)
         }
 
-        // 3. If EMI SMS, suppress mandatory monthly prompt & queue server sync
+        // 3. If EMI SMS, suppress mandatory monthly prompt & append to multi-item sync queue
         if (item.isEmi) {
             val cal = Calendar.getInstance().apply { timeInMillis = item.timestampMs }
             val monthKey = String.format(Locale.US, "%04d-%02d", cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1)
             editor.putBoolean("flutter.emi_sms_confirmed_$monthKey", true)
             editor.putString("flutter.pending_emi_sms_sync_month", monthKey)
             editor.putString("flutter.pending_emi_sms_sync_amount", item.amount.toString())
-            editor.putString("flutter.pending_emi_sms_sync_note", "Auto-confirmed via SMS: ${item.merchant}")
+            editor.putString("flutter.pending_emi_sms_sync_note", "Auto-confirmed via SMS (${item.bankAccount}): ${item.merchant}")
+
+            val queueRaw = flutterPrefs.getString("flutter.pending_emi_sms_sync_queue_v1", "[]") ?: "[]"
+            val queue = try { JSONArray(queueRaw) } catch (_: Exception) { JSONArray() }
+            val entry = JSONObject().apply {
+                put("id", item.id)
+                put("monthKey", monthKey)
+                put("loanKey", matchedLoanKey)
+                put("amount", item.amount)
+                put("bankAccount", item.bankAccount)
+                put("note", "Auto-confirmed via SMS (${item.bankAccount}): ${item.merchant}")
+                put("timestampMs", item.timestampMs)
+            }
+            queue.put(entry)
+            editor.putString("flutter.pending_emi_sms_sync_queue_v1", queue.toString())
         }
         editor.apply()
 
         // 4. Recompute widget month total and refresh home widgets
         recalculateWidgetMonthTotal(context)
         refreshAllWidgets(context)
+    }
+
+    /**
+     * Immediately syncs any queued EMI SMS confirmations to /api/sheets/loans so
+     * family members get instant FCM notifications even when the app is closed.
+     */
+    fun syncPendingEmiQueueNow(context: Context) {
+        val flutterPrefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+        val token = flutterPrefs.getString("flutter.session_token", null) ?: return
+        val familyCode = flutterPrefs.getString("flutter.family_code", null) ?: return
+        val baseUrl = (flutterPrefs.getString("flutter.api_base_url", null) ?: "https://manikutti.vercel.app").trimEnd('/')
+        val queueRaw = flutterPrefs.getString("flutter.pending_emi_sms_sync_queue_v1", "[]") ?: "[]"
+        val queue = try { JSONArray(queueRaw) } catch (_: Exception) { return }
+        if (queue.length() == 0) return
+
+        val remaining = JSONArray()
+        for (i in 0 until queue.length()) {
+            val entry = queue.optJSONObject(i) ?: continue
+            val loanKey = entry.optString("loanKey", "").trim()
+            val monthKey = entry.optString("monthKey", "").trim()
+            val amount = entry.optDouble("amount", 0.0)
+            val note = entry.optString("note", "Auto-confirmed via SMS")
+
+            if (loanKey.isEmpty() || monthKey.isEmpty()) {
+                remaining.put(entry)
+                continue
+            }
+
+            var syncedOk = false
+            try {
+                val url = URL("$baseUrl/api/sheets/loans")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 10000
+                    readTimeout = 12000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                val payload = JSONObject().apply {
+                    put("action", "confirmMonthlyTracking")
+                    put("familyCode", familyCode)
+                    put("monthKey", monthKey)
+                    put("loanKey", loanKey)
+                    put("paidToPayer", true)
+                    put("autoSmsDetected", true)
+                    if (amount > 0) put("logAmount", amount)
+                    put("note", note)
+                }
+                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                    writer.write(payload.toString())
+                    writer.flush()
+                }
+                val code = conn.responseCode
+                conn.disconnect()
+                if (code in 200..299) {
+                    syncedOk = true
+                }
+            } catch (_: Exception) {}
+
+            if (!syncedOk) {
+                remaining.put(entry)
+            }
+        }
+
+        flutterPrefs.edit().apply {
+            if (remaining.length() == 0) {
+                remove("flutter.pending_emi_sms_sync_queue_v1")
+                remove("flutter.pending_emi_sms_sync_month")
+                remove("flutter.pending_emi_sms_sync_amount")
+                remove("flutter.pending_emi_sms_sync_note")
+            } else {
+                putString("flutter.pending_emi_sms_sync_queue_v1", remaining.toString())
+            }
+            apply()
+        }
     }
 
     fun showLoggedNotification(context: Context, item: ParsedSmsTransaction, autoEmi: Boolean = false) {

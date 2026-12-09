@@ -4,11 +4,15 @@ import 'package:intl/intl.dart';
 import '../database/db_helper.dart';
 import '../models/transaction_model.dart';
 import '../services/api_service.dart';
+import '../services/bank_balance_service.dart';
+import '../services/screenshot_payee_rule_service.dart';
 import '../services/widget_data_service.dart';
 import '../theme/app_theme.dart';
 
 class AddTransactionScreen extends StatefulWidget {
-  const AddTransactionScreen({super.key});
+  final TransactionModel? existingTransaction;
+
+  const AddTransactionScreen({super.key, this.existingTransaction});
 
   @override
   State<AddTransactionScreen> createState() => _AddTransactionScreenState();
@@ -22,10 +26,13 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   String _transactionType =
       'Expense'; // 'Expense' | 'Income' | 'Family' | 'Transfer'
   String _selectedCategory = 'Food';
-  String _selectedBankAccount = TransactionModel.bankSbi;
-  String _transferToBankAccount = TransactionModel.bankCanara;
+  String _selectedBankAccount = BankBalanceService.instance.defaultBankSync;
+  String _transferToBankAccount = TransactionModel.bankSbi;
   DateTime _selectedDate = DateTime.now();
   bool _isLoading = false;
+  bool _saveAsPayeeRule = false;
+
+  bool get _isEditMode => widget.existingTransaction != null;
 
   List<String> _expenseCategories = CategoryService.defaultCategories;
 
@@ -39,8 +46,40 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedCategory = _expenseCategories.first;
+    final existing = widget.existingTransaction;
+    if (existing != null) {
+      _amountController.text = existing.amount % 1 == 0
+          ? existing.amount.toStringAsFixed(0)
+          : existing.amount.toStringAsFixed(2);
+      _noteController.text = existing.note;
+      _transactionType = existing.type == 'Income'
+          ? 'Income'
+          : (existing.type == 'Family' ? 'Family' : 'Expense');
+      _selectedCategory = existing.category.isNotEmpty
+          ? existing.category
+          : 'Other';
+      _selectedBankAccount =
+          (existing.bankAccount != null && existing.bankAccount!.isNotEmpty)
+          ? existing.bankAccount!
+          : BankBalanceService.instance.defaultBankSync;
+      _selectedDate = DateTime.tryParse(existing.date)?.toLocal() ?? DateTime.now();
+    } else {
+      _selectedCategory = _expenseCategories.first;
+      _loadDefaultBank();
+    }
     _loadCategories();
+  }
+
+  Future<void> _loadDefaultBank() async {
+    final bank = await BankBalanceService.instance.getDefaultBank();
+    if (mounted && !_isEditMode) {
+      setState(() {
+        _selectedBankAccount = bank;
+        _transferToBankAccount = bank == TransactionModel.bankCanara
+            ? TransactionModel.bankSbi
+            : TransactionModel.bankCanara;
+      });
+    }
   }
 
   Future<void> _loadCategories() async {
@@ -111,7 +150,71 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       final email = await ApiService.instance.getUserEmail();
       final utcDate = _selectedDate.toUtc().toIso8601String();
 
-      if (_transactionType == 'Transfer') {
+      if (_isEditMode) {
+        final existing = widget.existingTransaction!;
+        final updatedNote = _noteController.text.trim();
+        final updated = TransactionModel(
+          id: existing.id,
+          date: utcDate,
+          amount: amount,
+          category: _selectedCategory,
+          note: updatedNote,
+          isPaid: existing.isPaid,
+          type: _transactionType,
+          addedBy: existing.addedBy ?? email,
+          familyCode: existing.familyCode,
+          synced: existing.synced,
+          bankAccount: _selectedBankAccount,
+        );
+
+        await DbHelper.instance.updateTransaction(updated);
+
+        if (existing.synced) {
+          final sheetName = existing.type == 'Family'
+              ? 'Family_Expenses'
+              : 'Personal_Expenses';
+          await ApiService.instance.updateExpenseByDate(
+            originalDate: existing.date,
+            sheetName: sheetName,
+            expense: {
+              'date': utcDate,
+              'amount': amount,
+              'category': _selectedCategory,
+              'note': updatedNote,
+              'isPaid': existing.isPaid,
+              'type': _transactionType,
+              'bankAccount': _selectedBankAccount,
+            },
+          );
+        }
+
+        if (_saveAsPayeeRule && updatedNote.isNotEmpty) {
+          final rawPattern = existing.note
+              .replaceAll(RegExp(r'\(SMS.*?\)'), '')
+              .replaceAll(RegExp(r'\(Screenshot\)'), '')
+              .trim();
+          final patterns = <String>{
+            if (rawPattern.isNotEmpty) rawPattern,
+            updatedNote,
+          }.toList();
+          await ScreenshotPayeeRuleService.instance.saveRule(
+            ScreenshotPayeeRule(
+              id: DateTime.now().millisecondsSinceEpoch.toString(),
+              label: updatedNote,
+              matchPatterns: patterns,
+              category: _selectedCategory,
+              target: _transactionType == 'Family'
+                  ? ScreenshotLedgerTarget.family
+                  : ScreenshotLedgerTarget.personal,
+              transactionType: _transactionType == 'Income'
+                  ? 'Income'
+                  : 'Expense',
+              customNote: updatedNote,
+              bankAccount: _selectedBankAccount,
+            ),
+          );
+        }
+      } else if (_transactionType == 'Transfer') {
         final noteText = _noteController.text.trim();
         final outgoing = TransactionModel(
           date: utcDate,
@@ -180,7 +283,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          'Record Transaction',
+          _isEditMode ? 'Edit Transaction' : 'Record Transaction',
           style: theme.textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.w800,
           ),
@@ -221,14 +324,15 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                           const Color(0xFF10B981),
                         ),
                       ),
-                      Expanded(
-                        child: _buildTypeButton(
-                          'Transfer',
-                          'Transfer',
-                          Icons.swap_horiz_rounded,
-                          const Color(0xFF0284C7),
+                      if (!_isEditMode)
+                        Expanded(
+                          child: _buildTypeButton(
+                            'Transfer',
+                            'Transfer',
+                            Icons.swap_horiz_rounded,
+                            const Color(0xFF0284C7),
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),
@@ -649,7 +753,26 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                     },
                   ),
                 ],
-                const SizedBox(height: 36),
+                if (_isEditMode) ...[
+                  const SizedBox(height: 16),
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    value: _saveAsPayeeRule,
+                    onChanged: (v) => setState(() => _saveAsPayeeRule = v),
+                    title: const Text(
+                      'Remember title & bank for future SMS/screenshots',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Saves a Payee Rule so future auto-logs use this clean title and bank.',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 28),
 
                 // Save Button
                 Container(
@@ -681,7 +804,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                             ),
                           )
                         : Text(
-                            'Save to Ledger',
+                            _isEditMode
+                                ? 'Update Transaction'
+                                : 'Save to Ledger',
                             style: theme.textTheme.titleMedium?.copyWith(
                               color: Colors.white,
                               fontWeight: FontWeight.w800,

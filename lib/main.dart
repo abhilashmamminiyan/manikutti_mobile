@@ -10,6 +10,7 @@ import 'screens/login_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/add_transaction_screen.dart';
 import 'services/api_service.dart';
+import 'services/bank_balance_service.dart';
 import 'services/crash_reporting_service.dart';
 import 'services/notification_service.dart';
 import 'services/widget_data_service.dart';
@@ -111,6 +112,13 @@ void main() async {
       await FeatureFlagService.instance.init();
     } catch (e) {
       print('Failed to initialize FeatureFlagService: $e');
+    }
+
+    // Initialize primary bank account & balance baselines (ensures Canara Bank default)
+    try {
+      await BankBalanceService.instance.init();
+    } catch (e) {
+      print('Failed to initialize BankBalanceService: $e');
     }
 
     // Initialize notification service safely

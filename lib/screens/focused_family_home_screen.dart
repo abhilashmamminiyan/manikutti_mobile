@@ -755,7 +755,7 @@ class _FocusedFamilyHomeScreenState extends State<FocusedFamilyHomeScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'No active loans, SMS auto-pay, or dues pending for your current role view. You can test role views or customize theme colors in Settings.',
+            'Your family ledger is up to date. Tap Refresh below to sync your latest role permissions, or open Settings.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: isDark ? Colors.white60 : Colors.black54,
             ),
@@ -763,6 +763,16 @@ class _FocusedFamilyHomeScreenState extends State<FocusedFamilyHomeScreen> {
           ),
           const SizedBox(height: 20),
           FilledButton.icon(
+            onPressed: widget.onRefresh,
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: const Text('Refresh Permissions'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.primary,
+              foregroundColor: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
             onPressed: () {
               Navigator.push(
                 context,
@@ -770,11 +780,7 @@ class _FocusedFamilyHomeScreenState extends State<FocusedFamilyHomeScreen> {
               );
             },
             icon: const Icon(Icons.settings_outlined, size: 18),
-            label: const Text('Open Settings & Role Switcher'),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppTheme.primary,
-              foregroundColor: Colors.white,
-            ),
+            label: const Text('Open Settings'),
           ),
         ],
       ),

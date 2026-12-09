@@ -283,6 +283,7 @@ class MainActivity : FlutterFragmentActivity() {
                 val bodyIdx = it.getColumnIndex(Telephony.Sms.BODY)
                 val dateIdx = it.getColumnIndex(Telephony.Sms.DATE)
                 var checked = 0
+                var hasAutoEmi = false
                 while (it.moveToNext() && checked < 40) {
                     checked++
                     val sender = if (addrIdx >= 0) (it.getString(addrIdx) ?: "BANK") else "BANK"
@@ -292,12 +293,19 @@ class MainActivity : FlutterFragmentActivity() {
                     if (parsed != null) {
                         val autoEmi = SmsParserHelper.autoLogIfExactEmi(this, parsed)
                         if (autoEmi != null) {
+                            hasAutoEmi = true
                             SmsParserHelper.showLoggedNotification(this, autoEmi, autoEmi = true)
                             count++
                         } else if (SmsParserHelper.enqueuePendingTransaction(this, parsed)) {
                             count++
                         }
                     }
+                }
+                if (hasAutoEmi) {
+                    val appCtx = applicationContext
+                    Thread {
+                        SmsParserHelper.syncPendingEmiQueueNow(appCtx)
+                    }.start()
                 }
             }
         } catch (e: Exception) {

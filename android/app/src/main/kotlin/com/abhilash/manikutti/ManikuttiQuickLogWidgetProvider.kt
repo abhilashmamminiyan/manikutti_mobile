@@ -40,9 +40,12 @@ class ManikuttiQuickLogWidgetProvider : HomeWidgetProvider() {
         const val EXTRA_CATEGORY = "extra_category"
 
         const val ACTION_CYCLE_CATEGORY = "com.abhilash.manikutti.ACTION_CYCLE_CATEGORY"
+        const val ACTION_TOGGLE_BANK = "com.abhilash.manikutti.ACTION_TOGGLE_BANK"
         const val ACTION_SAVE = "com.abhilash.manikutti.ACTION_SAVE_EXPENSE"
 
         private const val PREFS_NAME = "HomeWidgetPreferences"
+        private const val FLUTTER_PREFS = "FlutterSharedPreferences"
+        private const val DEFAULT_BANK = "Canara Bank"
         private const val KEY_AMOUNT = "quick_log_amount"
         private const val KEY_CATEGORY = "quick_log_category"
         private const val KEY_CYCLE_INDEX = "quick_log_cycle_index"
@@ -76,6 +79,7 @@ class ManikuttiQuickLogWidgetProvider : HomeWidgetProvider() {
                 handleCategory(context, category)
             }
             ACTION_CYCLE_CATEGORY -> handleCycleCategory(context)
+            ACTION_TOGGLE_BANK -> handleToggleBank(context)
             ACTION_SAVE -> handleSave(context)
         }
     }
@@ -176,6 +180,21 @@ class ManikuttiQuickLogWidgetProvider : HomeWidgetProvider() {
         updateAllQuickLogWidgets(context)
     }
 
+    private fun handleToggleBank(context: Context) {
+        val flutterPrefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+        val current = flutterPrefs.getString("flutter.selected_bank_account", DEFAULT_BANK) ?: DEFAULT_BANK
+        val nextBank = if (current.contains("Canara", ignoreCase = true)) "SBI" else "Canara Bank"
+        flutterPrefs.edit().putString("flutter.selected_bank_account", nextBank).apply()
+
+        val prefs = getWidgetPrefs(context)
+        prefs.edit()
+            .putString(KEY_STATUS, "Bank: $nextBank")
+            .putLong(KEY_STATUS_TIME, System.currentTimeMillis())
+            .apply()
+
+        updateAllQuickLogWidgets(context)
+    }
+
     private fun handleSave(context: Context) {
         val prefs = getWidgetPrefs(context)
         val amountStr = prefs.getString(KEY_AMOUNT, "0") ?: "0"
@@ -193,10 +212,10 @@ class ManikuttiQuickLogWidgetProvider : HomeWidgetProvider() {
         val category = prefs.getString(KEY_CATEGORY, "Food") ?: "Food"
 
         // 1. Get user details from FlutterSharedPreferences
-        val flutterPrefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        val flutterPrefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
         val userEmail = flutterPrefs.getString("flutter.user_email", null) ?: "Self"
         val familyCode = flutterPrefs.getString("flutter.family_code", null)
-        val bankAccount = flutterPrefs.getString("flutter.selected_bank_account", "SBI") ?: "SBI"
+        val bankAccount = flutterPrefs.getString("flutter.selected_bank_account", DEFAULT_BANK) ?: DEFAULT_BANK
 
         // 2. Generate ISO UTC Timestamp adhering strictly to architectural contract
         val utcIsoTimestamp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -237,15 +256,16 @@ class ManikuttiQuickLogWidgetProvider : HomeWidgetProvider() {
         val formattedAmount = formatter.format(amount.toInt())
 
         // 4. Trigger Instant System Notification as explicitly requested
-        sendConfirmationNotification(context, formattedAmount, category)
+        sendConfirmationNotification(context, formattedAmount, category, bankAccount)
 
         // 5. Update SQLite Month Total and sync to SharedPreferences for all widgets
         updateMonthTotal(context)
 
         // 6. Reset widget amount and set success status
+        val shortBank = if (bankAccount.contains("Canara", ignoreCase = true)) "Canara" else "SBI"
         prefs.edit()
             .putString(KEY_AMOUNT, "0")
-            .putString(KEY_STATUS, "Saved ₹$formattedAmount for $category ✓")
+            .putString(KEY_STATUS, "Saved ₹$formattedAmount ($shortBank) ✓")
             .putLong(KEY_STATUS_TIME, System.currentTimeMillis())
             .apply()
 
@@ -254,7 +274,7 @@ class ManikuttiQuickLogWidgetProvider : HomeWidgetProvider() {
         updateSummaryWidget(context)
     }
 
-    private fun sendConfirmationNotification(context: Context, amountFormatted: String, category: String) {
+    private fun sendConfirmationNotification(context: Context, amountFormatted: String, category: String, bankAccount: String) {
         try {
             NotificationChannelHelper.createChannels(context)
             val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -276,7 +296,7 @@ class ManikuttiQuickLogWidgetProvider : HomeWidgetProvider() {
             val notification = NotificationCompat.Builder(context, NotificationChannelHelper.VOICE_EXPENSE_CHANNEL_ID)
                 .setSmallIcon(R.mipmap.launcher_icon)
                 .setContentTitle("Manikutti: Expense Saved")
-                .setContentText("Saved ₹$amountFormatted for $category (Home Widget)")
+                .setContentText("Saved ₹$amountFormatted for $category • $bankAccount (Home Widget)")
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setAutoCancel(true)
@@ -342,11 +362,16 @@ class ManikuttiQuickLogWidgetProvider : HomeWidgetProvider() {
         val monthTotal = widgetData.getString("total_expense", "₹0") ?: "₹0"
         val status = widgetData.getString(KEY_STATUS, null)
         val statusTime = widgetData.getLong(KEY_STATUS_TIME, 0L)
+        val flutterPrefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+        val selectedBank = flutterPrefs.getString("flutter.selected_bank_account", DEFAULT_BANK) ?: DEFAULT_BANK
+        val bankShort = if (selectedBank.contains("Canara", ignoreCase = true)) "Canara ⇄" else "SBI ⇄"
 
         // 1. Text displays
         views.setTextViewText(R.id.quick_log_display, "₹ $amount")
         views.setTextViewText(R.id.quick_log_active_category, selectedCategory)
+        views.setTextViewText(R.id.quick_log_bank_pill, bankShort)
         views.setTextViewText(R.id.quick_log_month_total, "Month: $monthTotal")
+        views.setOnClickPendingIntent(R.id.quick_log_bank_pill, createBroadcastIntent(context, ACTION_TOGGLE_BANK, 205))
 
         // Show status message if it was set within the last 15 seconds
         if (!status.isNullOrEmpty() && (System.currentTimeMillis() - statusTime < 15000)) {

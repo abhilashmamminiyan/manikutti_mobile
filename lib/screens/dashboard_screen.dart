@@ -16,6 +16,7 @@ import 'bills_dashboard.dart';
 import 'loans_emi_screen.dart';
 import 'home_loan_screen.dart';
 import 'mobile_recharges_screen.dart';
+import 'payment_receipt_maker_screen.dart';
 import 'screenshots_screen.dart';
 import 'transactions_log_screen.dart';
 import 'bank_statement_screen.dart';
@@ -387,20 +388,40 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final resolvedNick =
             await ApiService.instance.getMemberNickname() ?? myNick;
 
-        final emiAmounts = <double>[
+        final defaultBank = await BankBalanceService.instance.getDefaultBank();
+        final emiRules = <Map<String, dynamic>>[
           if (fetchedHomeLoanConfig != null &&
               fetchedHomeLoanConfig.monthlyEMI > 0)
-            fetchedHomeLoanConfig.monthlyEMI,
+            {
+              'loanKey': 'Home Loan',
+              'title': 'Home Loan EMI',
+              'amount': fetchedHomeLoanConfig.monthlyEMI,
+              'bankAccount': defaultBank,
+            },
           ...fetchedLoans
               .where(
                 (l) => l.status.toLowerCase() == 'active' && l.monthlyEMI > 0,
               )
-              .map((l) => l.monthlyEMI),
+              .map(
+                (l) => {
+                  'loanKey': l.name.trim(),
+                  'title': l.name.trim(),
+                  'amount': l.monthlyEMI,
+                  'bankAccount': defaultBank,
+                },
+              ),
           ...fetchedEmis
               .where((e) => !e.isCompleted && e.monthlyPayment > 0)
-              .map((e) => e.monthlyPayment),
+              .map(
+                (e) => {
+                  'loanKey': e.title.trim(),
+                  'title': e.title.trim(),
+                  'amount': e.monthlyPayment,
+                  'bankAccount': defaultBank,
+                },
+              ),
         ];
-        await SmsDetectionService.instance.syncConfiguredEmiAmounts(emiAmounts);
+        await SmsDetectionService.instance.syncConfiguredEmiRules(emiRules);
         final scannedCount = await SmsDetectionService.instance.scanRecentSms(
           hours: 48,
         );
@@ -2167,6 +2188,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     required String note,
   }) async {
     try {
+      final defaultBank = await BankBalanceService.instance.getDefaultBank();
       final transaction = TransactionModel(
         date: DateTime.now().toUtc().toIso8601String(),
         amount: amount,
@@ -2176,7 +2198,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         isPaid: true,
         addedBy: _userEmail ?? '',
         synced: false,
-        bankAccount: 'SBI',
+        bankAccount: defaultBank,
       );
       await DbHelper.instance.insertTransaction(transaction);
       SyncService.instance.syncData().ignore();
@@ -3554,6 +3576,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
             MaterialPageRoute(builder: (_) => const MobileRechargesScreen()),
           ),
         ),
+      if (flags.isEnabled(FeatureKeys.screenshots))
+        _buildQuickAccessTile(
+          theme: theme,
+          isDark: isDark,
+          icon: Icons.receipt_rounded,
+          color: const Color(0xFF059669),
+          label: 'Receipt Maker',
+          onTap: () async {
+            await Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const PaymentReceiptMakerScreen(),
+              ),
+            );
+            if (mounted) _loadData();
+          },
+        ),
     ];
 
     if (tiles.isEmpty) return const [];
@@ -3798,41 +3837,101 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     const SizedBox(height: 16),
                   ],
 
-                  // Quick Access Hub
-                  ..._buildQuickAccessRows(
-                    context: context,
-                    theme: theme,
-                    isDark: isDark,
-                    l10n: l10n,
-                    flags: flags,
-                  ),
-
-                  // 1. Dashboard Budget & Pace Progress Bar
-                  if (flags.isEnabled(FeatureKeys.budgetProgress)) ...[
-                    DashboardBudgetProgressBar(
-                      totalPersonalExpenses: _totalPersonalExpenses,
-                      totalPersonalIncome: _totalIncome,
-                      baseSalary: _myCurrentSalary > 0
-                          ? _myCurrentSalary
-                          : _myBaseSalary,
+                  if (flags.isSimpleMode) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () async {
+                              final result = await Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const AddTransactionScreen(),
+                                ),
+                              );
+                              if (result == true && mounted) {
+                                _loadData();
+                                _triggerSync();
+                              }
+                            },
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text('Add'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        if (flags.isEnabled(FeatureKeys.voiceLogging))
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => VoiceLoggingSheet.show(
+                                context,
+                                onExpenseAdded: () {
+                                  _loadData();
+                                  _triggerSync();
+                                },
+                              ),
+                              icon: const Icon(Icons.mic_rounded, size: 18),
+                              label: const Text('Voice'),
+                            ),
+                          ),
+                        if (flags.isEnabled(FeatureKeys.screenshots)) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () async {
+                                await Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        const PaymentReceiptMakerScreen(),
+                                  ),
+                                );
+                                if (mounted) _loadData();
+                              },
+                              icon: const Icon(Icons.receipt_long, size: 18),
+                              label: const Text('Receipt'),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                    const SizedBox(height: 16),
-                  ],
-
-                  // 2. AI Financial Advisor / Insights Card
-                  if (flags.isEnabled(FeatureKeys.aiAdvisor)) ...[
-                    const AiAdvisorCard(),
-                    const SizedBox(height: 16),
-                  ],
-
-                  // 3. Category Spending Donut / Pie Chart
-                  if (flags.isEnabled(FeatureKeys.expenseChart)) ...[
-                    ExpensePieChart(
-                      transactions: _transactions,
-                      initialFilter: effectiveFilter,
-                      onFilterChanged: (f) => setState(() => _filter = f),
+                    const SizedBox(height: 18),
+                  ] else ...[
+                    // Quick Access Hub
+                    ..._buildQuickAccessRows(
+                      context: context,
+                      theme: theme,
+                      isDark: isDark,
+                      l10n: l10n,
+                      flags: flags,
                     ),
-                    const SizedBox(height: 16),
+
+                    // 1. Dashboard Budget & Pace Progress Bar
+                    if (flags.isEnabled(FeatureKeys.budgetProgress)) ...[
+                      DashboardBudgetProgressBar(
+                        totalPersonalExpenses: _totalPersonalExpenses,
+                        totalPersonalIncome: _totalIncome,
+                        baseSalary: _myCurrentSalary > 0
+                            ? _myCurrentSalary
+                            : _myBaseSalary,
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+
+                    // 2. AI Financial Advisor / Insights Card
+                    if (flags.isEnabled(FeatureKeys.aiAdvisor)) ...[
+                      const AiAdvisorCard(),
+                      const SizedBox(height: 16),
+                    ],
+
+                    // 3. Category Spending Donut / Pie Chart
+                    if (flags.isEnabled(FeatureKeys.expenseChart)) ...[
+                      ExpensePieChart(
+                        transactions: _transactions,
+                        initialFilter: effectiveFilter,
+                        onFilterChanged: (f) => setState(() => _filter = f),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                   ],
 
                   // 4. Monthly Utilities & Dues
@@ -4129,8 +4228,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   'MMM dd, yyyy',
                                 ).format(DateTime.parse(t.date));
 
-                                return Container(
-                                  margin: const EdgeInsets.only(bottom: 12),
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(
+                                    isPaper ? 14 : 20,
+                                  ),
+                                  onTap: () async {
+                                    final edited = await Navigator.push<bool>(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => AddTransactionScreen(
+                                          existingTransaction: t,
+                                        ),
+                                      ),
+                                    );
+                                    if (edited == true && mounted) {
+                                      _loadData();
+                                      WidgetDataService.updateWidgetData();
+                                    }
+                                  },
+                                  child: Container(
+                                    margin: const EdgeInsets.only(bottom: 12),
                                   decoration: BoxDecoration(
                                     color: isPaper
                                         ? (isDark
@@ -4303,6 +4420,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                       ),
                                     ],
                                   ),
+                                ),
                                 );
                               },
                             ),

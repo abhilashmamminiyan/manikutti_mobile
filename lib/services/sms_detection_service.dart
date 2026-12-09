@@ -58,6 +58,7 @@ class SmsDetectionService {
   );
   static const String keySmsEnabled = 'sms_detection_enabled';
   static const String keyConfiguredEmiAmounts = 'configured_emi_amounts';
+  static const String keyConfiguredEmiRules = 'configured_emi_rules_v1';
 
   Future<bool> isEnabled() async {
     final prefs = await SharedPreferences.getInstance();
@@ -77,6 +78,16 @@ class SmsDetectionService {
         .toList();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(keyConfiguredEmiAmounts, clean.join(','));
+  }
+
+  Future<void> syncConfiguredEmiRules(List<Map<String, dynamic>> rules) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(keyConfiguredEmiRules, jsonEncode(rules));
+    final amounts = rules
+        .map((r) => (r['amount'] as num?)?.toDouble() ?? 0.0)
+        .where((a) => a > 0)
+        .toList();
+    await syncConfiguredEmiAmounts(amounts);
   }
 
   Future<bool> hasPermission() async {

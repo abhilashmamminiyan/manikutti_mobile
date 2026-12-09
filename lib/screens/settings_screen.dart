@@ -9,8 +9,12 @@ import 'whats_new_screen.dart';
 import 'notification_settings_screen.dart';
 import 'category_preferences_screen.dart';
 import 'payee_rules_screen.dart';
+import '../services/api_service.dart';
+import '../services/bank_balance_service.dart';
 import '../services/whats_new_service.dart';
 import '../services/feature_flag_service.dart';
+import '../services/widget_data_service.dart';
+import '../models/transaction_model.dart';
 import '../theme/app_theme.dart';
 import '../widgets/color_picker_dialog.dart';
 
@@ -620,11 +624,29 @@ class SettingsScreen extends StatelessWidget {
                               } else {
                                 await FeatureFlagService.instance
                                     .setLocalRoleOverride(val);
+                                // Also persist role permanently on server if authorized
+                                final myEmail = await ApiService.instance
+                                    .getUserEmail();
+                                bool savedToServer = false;
+                                if (myEmail != null && myEmail.isNotEmpty) {
+                                  savedToServer = await ApiService.instance
+                                      .assignMemberRole(
+                                        targetEmail: myEmail,
+                                        roleName: val,
+                                      );
+                                  if (savedToServer) {
+                                    await FeatureFlagService.instance
+                                        .clearLocalOverride();
+                                    await ApiService.instance.getFamilyInfo();
+                                  }
+                                }
                                 if (context.mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content: Text(
-                                        'Switched to $val View Preview!',
+                                        savedToServer
+                                            ? 'Role updated to $val and saved to family!'
+                                            : 'Switched to $val View Preview (Local)',
                                       ),
                                     ),
                                   );
@@ -634,6 +656,193 @@ class SettingsScreen extends StatelessWidget {
                           ),
                         ),
                       ),
+                    );
+                  },
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Divider(
+                    color: isDark
+                        ? const Color(0xFF2C3233)
+                        : AppTheme.outlineVariant.withOpacity(0.15),
+                  ),
+                ),
+                StatefulBuilder(
+                  builder: (ctx, setBankState) {
+                    return FutureBuilder<String>(
+                      future: BankBalanceService.instance.getDefaultBank(),
+                      builder: (ctx, snap) {
+                        final currentBank =
+                            snap.data ?? BankBalanceService.instance.defaultBankSync;
+                        return ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 8,
+                          ),
+                          leading: Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0284C7).withOpacity(0.12),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.account_balance_rounded,
+                              color: Color(0xFF0284C7),
+                              size: 20,
+                            ),
+                          ),
+                          title: Text(
+                            'Primary Bank Account',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          subtitle: const Text(
+                            'Default for Voice, Widget, Salary, SMS & Screenshots',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                          trailing: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? AppTheme.darkSurfaceContainer
+                                  : AppTheme.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: DropdownButtonHideUnderline(
+                              child: DropdownButton<String>(
+                                value: currentBank,
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: TransactionModel.bankCanara,
+                                    child: Text('Canara Bank'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: TransactionModel.bankSbi,
+                                    child: Text('SBI'),
+                                  ),
+                                ],
+                                onChanged: (val) async {
+                                  if (val == null) return;
+                                  await BankBalanceService.instance
+                                      .setDefaultBank(val);
+                                  await WidgetDataService.updateWidgetData();
+                                  setBankState(() {});
+                                },
+                              ),
+                            ),
+                          ),
+                          onTap: () async {
+                            final canaraCtrl = TextEditingController(
+                              text: await BankBalanceService.instance
+                                  .getBankDigits(TransactionModel.bankCanara),
+                            );
+                            final sbiCtrl = TextEditingController(
+                              text: await BankBalanceService.instance
+                                  .getBankDigits(TransactionModel.bankSbi),
+                            );
+                            if (!ctx.mounted) return;
+                            await showDialog<void>(
+                              context: ctx,
+                              builder: (dCtx) => AlertDialog(
+                                title: const Text('Account Last-4 Digits (SMS)'),
+                                content: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Text(
+                                      'Optional: helps SMS auto-logging tell Canara & SBI apart when the bank name is omitted.',
+                                      style: TextStyle(fontSize: 12),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    TextField(
+                                      controller: canaraCtrl,
+                                      keyboardType: TextInputType.number,
+                                      maxLength: 4,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Canara Bank last 4 digits',
+                                      ),
+                                    ),
+                                    TextField(
+                                      controller: sbiCtrl,
+                                      keyboardType: TextInputType.number,
+                                      maxLength: 4,
+                                      decoration: const InputDecoration(
+                                        labelText: 'SBI last 4 digits',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(dCtx),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () async {
+                                      await BankBalanceService.instance
+                                          .setBankDigits(
+                                            TransactionModel.bankCanara,
+                                            canaraCtrl.text,
+                                          );
+                                      await BankBalanceService.instance
+                                          .setBankDigits(
+                                            TransactionModel.bankSbi,
+                                            sbiCtrl.text,
+                                          );
+                                      if (dCtx.mounted) Navigator.pop(dCtx);
+                                    },
+                                    child: const Text('Save'),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    );
+                  },
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Divider(
+                    color: isDark
+                        ? const Color(0xFF2C3233)
+                        : AppTheme.outlineVariant.withOpacity(0.15),
+                  ),
+                ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: FeatureFlagService.instance.simpleModeNotifier,
+                  builder: (context, simpleOn, _) {
+                    return SwitchListTile.adaptive(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 4,
+                      ),
+                      secondary: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF10B981).withOpacity(0.12),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.dashboard_customize_outlined,
+                          color: Color(0xFF10B981),
+                          size: 20,
+                        ),
+                      ),
+                      title: Text(
+                        'Simple Daily View',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        'Clean home showing balances, quick add, dues & recent entries only',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      value: simpleOn,
+                      onChanged: (val) =>
+                          FeatureFlagService.instance.setSimpleMode(val),
                     );
                   },
                 ),

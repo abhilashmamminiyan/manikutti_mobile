@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'api_service.dart';
+import 'bank_balance_service.dart';
 import 'feature_flag_service.dart';
 import 'screenshot_payee_rule_service.dart';
 
@@ -271,6 +272,9 @@ class ScreenshotExtractorService {
       category: matched.category,
       type: matched.transactionType,
       note: resolvedNote,
+      bankAccount: (matched.bankAccount != null && matched.bankAccount!.isNotEmpty)
+          ? matched.bankAccount
+          : extracted.bankAccount,
       confidence: extracted.amount > 0 ? 0.96 : extracted.confidence,
       source: 'payee_rule',
       matchedRuleId: matched.id,
@@ -353,17 +357,17 @@ class ScreenshotExtractorService {
       }
     }
 
-    String bankAccount = 'UPI';
+    String bankAccount = BankBalanceService.instance.defaultBankSync;
     if (RegExp(r'\bsbi\b|state bank', caseSensitive: false).hasMatch(lower)) {
       bankAccount = 'SBI';
+    } else if (RegExp(r'\bcanara\b|cnrb', caseSensitive: false).hasMatch(lower)) {
+      bankAccount = 'Canara Bank';
     } else if (RegExp(r'\bhdfc\b', caseSensitive: false).hasMatch(lower)) {
       bankAccount = 'HDFC';
     } else if (RegExp(r'\bicici\b', caseSensitive: false).hasMatch(lower)) {
       bankAccount = 'ICICI';
     } else if (RegExp(r'\bfederal\b', caseSensitive: false).hasMatch(lower)) {
       bankAccount = 'Federal';
-    } else if (RegExp(r'\bcanara\b', caseSensitive: false).hasMatch(lower)) {
-      bankAccount = 'Canara';
     } else if (RegExp(r'\baxis\b', caseSensitive: false).hasMatch(lower)) {
       bankAccount = 'Axis';
     } else if (RegExp(

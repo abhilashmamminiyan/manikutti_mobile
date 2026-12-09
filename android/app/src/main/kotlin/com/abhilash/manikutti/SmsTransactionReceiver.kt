@@ -29,11 +29,13 @@ class SmsTransactionReceiver : BroadcastReceiver() {
             grouped.getOrPut(sender) { StringBuilder() }.append(body)
         }
 
+        var hasAutoEmi = false
         for ((sender, bodyBuilder) in grouped) {
             val parsed = SmsParserHelper.parseSms(context, sender, bodyBuilder.toString(), timestampMs)
             if (parsed != null) {
                 val autoEmi = SmsParserHelper.autoLogIfExactEmi(context, parsed)
                 if (autoEmi != null) {
+                    hasAutoEmi = true
                     SmsParserHelper.showLoggedNotification(context, autoEmi, autoEmi = true)
                 } else {
                     val enqueued = SmsParserHelper.enqueuePendingTransaction(context, parsed)
@@ -42,6 +44,18 @@ class SmsTransactionReceiver : BroadcastReceiver() {
                     }
                 }
             }
+        }
+
+        if (hasAutoEmi) {
+            val pendingResult = goAsync()
+            val appCtx = context.applicationContext
+            Thread {
+                try {
+                    SmsParserHelper.syncPendingEmiQueueNow(appCtx)
+                } finally {
+                    pendingResult.finish()
+                }
+            }.start()
         }
     }
 
