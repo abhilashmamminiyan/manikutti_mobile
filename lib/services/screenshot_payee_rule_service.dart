@@ -49,6 +49,7 @@ class ScreenshotPayeeRule {
   final String? linkedDueTitle;
   final String? transferToMember;
   final String? customNote;
+  final String? bankAccount;
 
   const ScreenshotPayeeRule({
     required this.id,
@@ -60,6 +61,7 @@ class ScreenshotPayeeRule {
     this.linkedDueTitle,
     this.transferToMember,
     this.customNote,
+    this.bankAccount,
   });
 
   factory ScreenshotPayeeRule.fromJson(Map<String, dynamic> json) {
@@ -89,6 +91,7 @@ class ScreenshotPayeeRule {
       linkedDueTitle: _cleanOptional(json['linkedDueTitle']),
       transferToMember: _cleanOptional(json['transferToMember']),
       customNote: _cleanOptional(json['customNote']),
+      bankAccount: _cleanOptional(json['bankAccount']),
     );
   }
 
@@ -108,6 +111,7 @@ class ScreenshotPayeeRule {
       if (linkedDueTitle != null) 'linkedDueTitle': linkedDueTitle,
       if (transferToMember != null) 'transferToMember': transferToMember,
       if (customNote != null) 'customNote': customNote,
+      if (bankAccount != null) 'bankAccount': bankAccount,
     };
   }
 

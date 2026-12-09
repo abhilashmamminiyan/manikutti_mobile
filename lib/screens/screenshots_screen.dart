@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../services/feature_flag_service.dart';
 import '../theme/app_theme.dart';
+import 'payment_receipt_maker_screen.dart';
 import 'share_expense_sheet.dart';
 
 class ScreenshotsScreen extends StatefulWidget {
@@ -109,6 +110,30 @@ class _ScreenshotsScreenState extends State<ScreenshotsScreen> {
                           ),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const PaymentReceiptMakerScreen(),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.receipt_long_rounded),
+                        label: const Text(
+                          'Create Payment Receipt (Forgot Screenshot)',
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ),

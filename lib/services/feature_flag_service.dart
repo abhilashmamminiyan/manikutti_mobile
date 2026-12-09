@@ -57,9 +57,11 @@ class FeatureFlagService {
   static const String _prefsAiEnabledKey = 'feature_master_ai_enabled_v1';
   static const String _prefsLocalOverrideKey =
       'feature_role_local_override_active_v1';
+  static const String _prefsSimpleModeKey = 'simple_home_mode_v1';
 
   final ValueNotifier<Map<String, bool>> permissionsNotifier =
       ValueNotifier<Map<String, bool>>(_buildDefaultOpenMap());
+  final ValueNotifier<bool> simpleModeNotifier = ValueNotifier<bool>(false);
 
   String _roleName = 'Member';
   bool _masterAiEnabled = true;
@@ -69,6 +71,7 @@ class FeatureFlagService {
   String get roleName => _roleName;
   bool get masterAiEnabled => _masterAiEnabled;
   bool get isLocalOverrideActive => _isLocalOverrideActive;
+  bool get isSimpleMode => simpleModeNotifier.value;
   bool get isDemoRole => _roleName.trim().toLowerCase() == 'demo';
   bool get isBasicRole => _roleName.trim().toLowerCase() == 'basic';
 
@@ -93,6 +96,7 @@ class FeatureFlagService {
       _isLocalOverrideActive = prefs.getBool(_prefsLocalOverrideKey) ?? false;
       _roleName = prefs.getString(_prefsRoleKey) ?? 'Member';
       _masterAiEnabled = prefs.getBool(_prefsAiEnabledKey) ?? true;
+      simpleModeNotifier.value = prefs.getBool(_prefsSimpleModeKey) ?? false;
       final raw = prefs.getString(_prefsPermissionsKey);
       if (raw != null && raw.isNotEmpty) {
         final decoded = jsonDecode(raw) as Map<String, dynamic>;
@@ -134,7 +138,8 @@ class FeatureFlagService {
     }
 
     final merged = _buildDefaultOpenMap();
-    if (permissions != null) {
+    final isAdmin = _roleName.trim().toLowerCase() == 'admin';
+    if (permissions != null && !isAdmin) {
       for (final key in FeatureKeys.allKeys) {
         final v = permissions[key];
         if (v is bool) {
@@ -154,6 +159,14 @@ class FeatureFlagService {
       await prefs.setString(_prefsRoleKey, _roleName);
       await prefs.setBool(_prefsAiEnabledKey, _masterAiEnabled);
       await prefs.setString(_prefsPermissionsKey, jsonEncode(merged));
+    } catch (_) {}
+  }
+
+  Future<void> setSimpleMode(bool enabled) async {
+    simpleModeNotifier.value = enabled;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefsSimpleModeKey, enabled);
     } catch (_) {}
   }
 

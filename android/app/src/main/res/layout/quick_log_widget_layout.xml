@@ -41,6 +41,21 @@
             android:layout_weight="1" />
 
         <TextView
+            android:id="@+id/quick_log_bank_pill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/widget_cat_chip_active_bg"
+            android:paddingStart="9dp"
+            android:paddingEnd="9dp"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:text="Canara ⇄"
+            android:textColor="@color/widget_glass_cat_active_text"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/quick_log_month_total"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

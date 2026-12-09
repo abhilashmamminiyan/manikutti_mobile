@@ -9,18 +9,82 @@ class BankBalanceService {
 
   static const String _prefixBalance = 'bank_verified_balance_';
   static const String _prefixDate = 'bank_verified_date_';
+  static const String keyDefaultBank = 'selected_bank_account';
+  static const String keyCanaraDigits = 'bank_digits_canara';
+  static const String keySbiDigits = 'bank_digits_sbi';
 
   final Map<String, double> _cachedBalances = {};
   final Map<String, DateTime> _cachedDates = {};
+  String _defaultBank = TransactionModel.bankCanara;
   bool _initialized = false;
 
   /// Whether the service cache has been initialized from SharedPreferences
   bool get isInitialized => _initialized;
 
+  /// Synchronous default bank getter (defaults to Canara Bank)
+  String get defaultBankSync => _defaultBank;
+
+  Future<String> getDefaultBank() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(keyDefaultBank);
+      if (saved == TransactionModel.bankSbi ||
+          saved == TransactionModel.bankCanara) {
+        _defaultBank = saved!;
+        return _defaultBank;
+      }
+      await prefs.setString(keyDefaultBank, TransactionModel.bankCanara);
+      _defaultBank = TransactionModel.bankCanara;
+    } catch (_) {}
+    return _defaultBank;
+  }
+
+  Future<void> setDefaultBank(String bank) async {
+    final normalized = bank.toLowerCase().contains('sbi')
+        ? TransactionModel.bankSbi
+        : TransactionModel.bankCanara;
+    _defaultBank = normalized;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(keyDefaultBank, normalized);
+    } catch (_) {}
+  }
+
+  Future<String> getBankDigits(String bank) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = bank == TransactionModel.bankSbi
+          ? keySbiDigits
+          : keyCanaraDigits;
+      return prefs.getString(key) ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  Future<void> setBankDigits(String bank, String digits) async {
+    final clean = digits.replaceAll(RegExp(r'[^0-9]'), '');
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = bank == TransactionModel.bankSbi
+          ? keySbiDigits
+          : keyCanaraDigits;
+      await prefs.setString(key, clean);
+    } catch (_) {}
+  }
+
   /// Initialize in-memory cache from SharedPreferences
   Future<void> init() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final savedBank = prefs.getString(keyDefaultBank);
+      if (savedBank == TransactionModel.bankSbi ||
+          savedBank == TransactionModel.bankCanara) {
+        _defaultBank = savedBank!;
+      } else {
+        _defaultBank = TransactionModel.bankCanara;
+        await prefs.setString(keyDefaultBank, _defaultBank);
+      }
       for (final bank in TransactionModel.supportedBanks) {
         final b = prefs.getDouble('$_prefixBalance$bank');
         if (b != null) _cachedBalances[bank] = b;

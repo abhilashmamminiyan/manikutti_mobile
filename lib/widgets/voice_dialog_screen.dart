@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
+import '../models/transaction_model.dart';
+import '../services/bank_balance_service.dart';
 import '../services/voice_expense_service.dart';
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
@@ -25,6 +27,7 @@ class _VoiceDialogScreenState extends State<VoiceDialogScreen> {
   String _words = '';
   String _selectedLocale =
       'ml_IN'; // Default to Malayalam, with toggle to en_IN
+  String _selectedBank = BankBalanceService.instance.defaultBankSync;
   String? _errorMessage;
   VoiceActionResult? _actionResult;
 
@@ -35,8 +38,16 @@ class _VoiceDialogScreenState extends State<VoiceDialogScreen> {
   @override
   void initState() {
     super.initState();
+    _loadDefaultBank();
     _channel.setMethodCallHandler(_handleNativeCall);
     _initSpeechOrProcessQuery();
+  }
+
+  Future<void> _loadDefaultBank() async {
+    final bank = await BankBalanceService.instance.getDefaultBank();
+    if (mounted) {
+      setState(() => _selectedBank = bank);
+    }
   }
 
   Future<dynamic> _handleNativeCall(MethodCall call) async {
@@ -203,7 +214,7 @@ class _VoiceDialogScreenState extends State<VoiceDialogScreen> {
 
     try {
       final result = await VoiceExpenseService.instance
-          .processAndSaveVoiceExpense(transcript);
+          .processAndSaveVoiceExpense(transcript, overrideBank: _selectedBank);
       if (mounted) {
         if (!result.success) {
           setState(() {
@@ -342,7 +353,50 @@ class _VoiceDialogScreenState extends State<VoiceDialogScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      ChoiceChip(
+                        label: const Text(
+                          'Canara Bank',
+                          style: TextStyle(fontSize: 11, color: Colors.white),
+                        ),
+                        selected: _selectedBank == TransactionModel.bankCanara,
+                        selectedColor: AppTheme.primaryColor,
+                        backgroundColor: const Color(0xFF1E293B),
+                        showCheckmark: false,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (v) {
+                          if (v) {
+                            setState(
+                              () => _selectedBank = TransactionModel.bankCanara,
+                            );
+                          }
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        label: const Text(
+                          'SBI',
+                          style: TextStyle(fontSize: 11, color: Colors.white),
+                        ),
+                        selected: _selectedBank == TransactionModel.bankSbi,
+                        selectedColor: AppTheme.primaryColor,
+                        backgroundColor: const Color(0xFF1E293B),
+                        showCheckmark: false,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (v) {
+                          if (v) {
+                            setState(
+                              () => _selectedBank = TransactionModel.bankSbi,
+                            );
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
 
                   // Content
                   if (_actionResult != null && _actionResult!.success)

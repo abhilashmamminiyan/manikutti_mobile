@@ -72,6 +72,19 @@ class _TransactionsLogScreenState extends State<TransactionsLogScreen> {
     }
   }
 
+  Future<void> _openEditTransaction(TransactionModel t) async {
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AddTransactionScreen(existingTransaction: t),
+      ),
+    );
+    if (result == true) {
+      await _loadTransactions();
+      unawaited(WidgetDataService.updateWidgetData());
+    }
+  }
+
   Future<bool> _confirmDeleteTransaction(TransactionModel t) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -1115,6 +1128,15 @@ class _TransactionsLogScreenState extends State<TransactionsLogScreen> {
                                   ),
                                   const SizedBox(width: 8),
                                   GestureDetector(
+                                    onTap: () => _openEditTransaction(t),
+                                    child: Icon(
+                                      Icons.edit_outlined,
+                                      size: 16,
+                                      color: AppTheme.primary,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  GestureDetector(
                                     onTap: () => _confirmDeleteTransaction(t),
                                     child: Icon(
                                       Icons.delete_outline,
@@ -1167,6 +1189,7 @@ class _TransactionsLogScreenState extends State<TransactionsLogScreen> {
                         ),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(20),
+                          onTap: () => _openEditTransaction(t),
                           onLongPress: () => _confirmDeleteTransaction(t),
                           child: cardWidget,
                         ),

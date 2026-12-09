@@ -443,6 +443,65 @@ class ApiService {
     }
   }
 
+  Future<bool> updateExpenseByDate({
+    required String originalDate,
+    required Map<String, dynamic> expense,
+    String sheetName = 'Personal_Expenses',
+  }) async {
+    final baseUrl = await getBaseUrl();
+    final headers = await _getHeaders();
+    try {
+      final response = await _http.put(
+        Uri.parse('$baseUrl/api/sheets/expense'),
+        headers: headers,
+        body: jsonEncode({
+          'originalDate': originalDate,
+          'sheetName': sheetName,
+          'date': expense['date'],
+          'amount': expense['amount'],
+          'category': expense['category'],
+          'note': expense['note'] ?? '',
+          'isPaid': expense['isPaid'] ?? true,
+          'type': expense['type'] ?? 'Expense',
+          'bankAccount': expense['bankAccount'] ?? 'Canara Bank',
+        }),
+      );
+      if (response.statusCode == 200) {
+        final body = jsonDecode(response.body);
+        return body['success'] == true;
+      }
+      return false;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  Future<bool> assignMemberRole({
+    required String targetEmail,
+    required String roleName,
+  }) async {
+    final baseUrl = await getBaseUrl();
+    final headers = await _getHeaders();
+    try {
+      final response = await _http.post(
+        Uri.parse('$baseUrl/api/sheets/roles'),
+        headers: headers,
+        body: jsonEncode({
+          'action': 'assignMemberRole',
+          'targetEmail': targetEmail.trim().toLowerCase(),
+          'roleName': roleName.trim(),
+        }),
+      );
+      if (response.statusCode == 200) {
+        final body = jsonDecode(response.body);
+        return body['success'] == true;
+      }
+      return false;
+    } catch (e) {
+      return false;
+    }
+  }
+
   Future<bool> deleteExpenseByDate({
     required String date,
     String sheetName = 'Personal_Expenses',
@@ -1284,7 +1343,7 @@ class ApiService {
   /// using the Gemini AI endpoint (/api/ai/voice-expense).
   Future<Map<String, dynamic>?> parseVoiceExpense({
     required String query,
-    String defaultBank = 'SBI',
+    String defaultBank = 'Canara Bank',
   }) async {
     final baseUrl = await getBaseUrl();
     final headers = await _getHeaders();

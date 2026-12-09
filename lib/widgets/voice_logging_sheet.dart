@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
+import '../models/transaction_model.dart';
+import '../services/bank_balance_service.dart';
 import '../services/notification_service.dart';
 import '../services/voice_expense_service.dart';
 import '../theme/app_theme.dart';
@@ -42,13 +44,22 @@ class _VoiceLoggingSheetState extends State<VoiceLoggingSheet> {
   String _words = '';
   String _selectedLocale =
       'ml_IN'; // Default to Malayalam, with quick toggle to en_IN
+  String _selectedBank = BankBalanceService.instance.defaultBankSync;
   String? _errorMessage;
   VoiceActionResult? _actionResult;
 
   @override
   void initState() {
     super.initState();
+    _loadDefaultBank();
     _initSpeech();
+  }
+
+  Future<void> _loadDefaultBank() async {
+    final bank = await BankBalanceService.instance.getDefaultBank();
+    if (mounted) {
+      setState(() => _selectedBank = bank);
+    }
   }
 
   @override
@@ -187,7 +198,7 @@ class _VoiceLoggingSheetState extends State<VoiceLoggingSheet> {
 
     try {
       final result = await VoiceExpenseService.instance
-          .processAndSaveVoiceExpense(transcript);
+          .processAndSaveVoiceExpense(transcript, overrideBank: _selectedBank);
       if (mounted) {
         if (!result.success) {
           setState(() {
@@ -221,6 +232,32 @@ class _VoiceLoggingSheetState extends State<VoiceLoggingSheet> {
       _speech.stop();
       _startListening();
     }
+  }
+
+  Widget _buildBankChip(String bankValue, String label) {
+    final selected = _selectedBank == bankValue;
+    return ChoiceChip(
+      avatar: Icon(
+        Icons.account_balance_rounded,
+        size: 14,
+        color: selected ? Colors.white : AppTheme.primaryColor,
+      ),
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: selected ? Colors.white : null,
+        ),
+      ),
+      selected: selected,
+      selectedColor: AppTheme.primaryColor,
+      onSelected: (val) {
+        if (val) setState(() => _selectedBank = bankValue);
+      },
+      showCheckmark: false,
+      visualDensity: VisualDensity.compact,
+    );
   }
 
   @override
@@ -321,6 +358,16 @@ class _VoiceLoggingSheetState extends State<VoiceLoggingSheet> {
                   ),
                 ),
               ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          // Bank account quick selector
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _buildBankChip(TransactionModel.bankCanara, 'Canara Bank'),
+              const SizedBox(width: 8),
+              _buildBankChip(TransactionModel.bankSbi, 'SBI'),
             ],
           ),
           const SizedBox(height: 24),

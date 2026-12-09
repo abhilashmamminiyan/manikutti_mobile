@@ -8,6 +8,7 @@ import '../database/db_helper.dart';
 import '../models/home_loan_model.dart';
 import '../models/transaction_model.dart';
 import '../services/api_service.dart';
+import '../services/bank_balance_service.dart';
 import '../services/category_service.dart';
 import '../services/notification_service.dart';
 import '../services/screenshot_extractor_service.dart';
@@ -65,7 +66,7 @@ class _ShareExpenseSheetState extends State<ShareExpenseSheet> {
   ScreenshotLedgerTarget _target = ScreenshotLedgerTarget.personal;
   String _type = 'Expense';
   String _category = 'Other';
-  String _bankAccount = TransactionModel.bankSbi;
+  String _bankAccount = BankBalanceService.instance.defaultBankSync;
   String _sourceLabel = 'Scanning...';
   String? _matchedRuleLabel;
   String? _linkedDueTitle;
@@ -110,6 +111,7 @@ class _ShareExpenseSheetState extends State<ShareExpenseSheet> {
   Future<void> _initAndExtract() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final defaultBank = await BankBalanceService.instance.getDefaultBank();
       _autoLogEnabled = prefs.getBool('auto_log_shared_screenshots') ?? false;
       final storedCats = await CategoryService.instance.getExpenseCategories();
       final mergedCats = <String>{
@@ -125,6 +127,13 @@ class _ShareExpenseSheetState extends State<ShareExpenseSheet> {
           !mergedCats.contains(extracted.category)) {
         mergedCats.add(extracted.category);
       }
+
+      final extBankUpper = extracted.bankAccount.toUpperCase();
+      final resolvedBank = extBankUpper.contains('CANARA')
+          ? TransactionModel.bankCanara
+          : (extBankUpper.contains('SBI')
+                ? TransactionModel.bankSbi
+                : defaultBank);
 
       setState(() {
         _categories = mergedCats;
@@ -156,9 +165,7 @@ class _ShareExpenseSheetState extends State<ShareExpenseSheet> {
               : _categories.first;
         }
 
-        _bankAccount = extracted.bankAccount.toUpperCase().contains('CANARA')
-            ? TransactionModel.bankCanara
-            : TransactionModel.bankSbi;
+        _bankAccount = resolvedBank;
         _selectedDate = extracted.date.toUtc();
         _rawOcr = extracted.rawOcrText;
         _sourceLabel = _humanSourceLabel(extracted.source);
@@ -338,6 +345,7 @@ class _ShareExpenseSheetState extends State<ShareExpenseSheet> {
                 ? null
                 : _transferToController.text.trim(),
             customNote: _noteController.text.trim(),
+            bankAccount: _bankAccount,
           ),
         );
         await CategoryService.instance.addCategory(_category);

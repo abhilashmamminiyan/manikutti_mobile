@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -56,7 +57,20 @@ class EmiReminderService {
     final monthKey = currentMonthKey();
     final prefs = await SharedPreferences.getInstance();
 
-    // Sync any native SMS EMI confirmation that occurred while app was closed
+    // Sync any native SMS EMI confirmations that occurred while app was closed
+    final queueRaw = prefs.getString('pending_emi_sms_sync_queue_v1') ?? '[]';
+    final queuedEntries = <Map<String, dynamic>>[];
+    try {
+      final decoded = jsonDecode(queueRaw);
+      if (decoded is List) {
+        for (final item in decoded) {
+          if (item is Map) {
+            queuedEntries.add(Map<String, dynamic>.from(item));
+          }
+        }
+      }
+    } catch (_) {}
+
     final pendingSyncMonth = prefs.getString('pending_emi_sms_sync_month');
     final localSmsConfirmed =
         prefs.getBool('emi_sms_confirmed_$monthKey') ?? false;
@@ -65,6 +79,21 @@ class EmiReminderService {
         0.0;
     final smsSyncNote =
         prefs.getString('pending_emi_sms_sync_note') ?? 'Confirmed via EMI SMS';
+
+    bool matchesAnyQueuedSms(String key, double emiAmt) {
+      for (final q in queuedEntries) {
+        if (q['monthKey']?.toString() != monthKey) continue;
+        final qKey = q['loanKey']?.toString().trim().toLowerCase() ?? '';
+        final qAmt = (q['amount'] as num?)?.toDouble() ?? 0.0;
+        if (qKey.isNotEmpty && qKey == key.trim().toLowerCase()) return true;
+        if (qAmt > 0 && (qAmt - emiAmt).abs() <= 10) return true;
+      }
+      if ((localSmsConfirmed || pendingSyncMonth == monthKey) &&
+          (smsSyncAmount == 0 || (smsSyncAmount - emiAmt).abs() <= 10)) {
+        return true;
+      }
+      return false;
+    }
 
     final items = <MandatoryEmiCheckItem>[];
 
@@ -76,10 +105,7 @@ class EmiReminderService {
       final sharedLocal = prefs.getBool('emi_shared_${monthKey}_$key') ?? false;
 
       bool paid = (tracked?.paidToPayer ?? false) || paidLocal;
-      if (!paid &&
-          (localSmsConfirmed || pendingSyncMonth == monthKey) &&
-          (smsSyncAmount == 0 ||
-              (smsSyncAmount - homeLoanConfig.monthlyEMI).abs() <= 5)) {
+      if (!paid && matchesAnyQueuedSms(key, homeLoanConfig.monthlyEMI)) {
         paid = true;
         await _pushAutoSmsTracking(
           familyCode,
@@ -117,10 +143,7 @@ class EmiReminderService {
       final sharedLocal = prefs.getBool('emi_shared_${monthKey}_$key') ?? false;
 
       bool paid = (tracked?.paidToPayer ?? false) || paidLocal;
-      if (!paid &&
-          (localSmsConfirmed || pendingSyncMonth == monthKey) &&
-          (smsSyncAmount == 0 ||
-              (smsSyncAmount - loan.monthlyEMI).abs() <= 5)) {
+      if (!paid && matchesAnyQueuedSms(key, loan.monthlyEMI)) {
         paid = true;
         await _pushAutoSmsTracking(
           familyCode,
@@ -157,10 +180,11 @@ class EmiReminderService {
       );
     }
 
-    if (pendingSyncMonth == monthKey) {
+    if (pendingSyncMonth == monthKey || queuedEntries.isNotEmpty) {
       await prefs.remove('pending_emi_sms_sync_month');
       await prefs.remove('pending_emi_sms_sync_amount');
       await prefs.remove('pending_emi_sms_sync_note');
+      await prefs.remove('pending_emi_sms_sync_queue_v1');
     }
 
     await _syncMonthlyNotifications(items);

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../database/db_helper.dart';
 import '../models/transaction_model.dart';
 import 'api_service.dart';
+import 'bank_balance_service.dart';
 import 'notification_service.dart';
 import 'sync_service.dart';
 import 'widget_data_service.dart';
@@ -34,7 +35,10 @@ class VoiceExpenseService {
 
   /// Intelligent client-side rule-based fallback parser for Manglish, Malayalam & English
   /// Guaranteed to work 100% offline without any internet connection.
-  Map<String, dynamic> parseLocally(String text, {String defaultBank = 'SBI'}) {
+  Map<String, dynamic> parseLocally(
+    String text, {
+    String defaultBank = 'Canara Bank',
+  }) {
     final lower = text.toLowerCase().trim();
 
     // 1. Detect Delete / Undo Intent
@@ -277,30 +281,37 @@ class VoiceExpenseService {
   /// Parses voice input via Gemini AI API (or local fallback), executes create/delete,
   /// updates SQLite, widgets, and returns a structured VoiceActionResult.
   Future<VoiceActionResult> processAndSaveVoiceExpense(
-    String transcript,
-  ) async {
+    String transcript, {
+    String? overrideBank,
+  }) async {
     final cleanText = transcript.trim();
     if (cleanText.isEmpty) {
       throw Exception('Transcript is empty');
     }
 
+    final preferredDefaultBank =
+        (overrideBank != null && overrideBank.isNotEmpty)
+        ? overrideBank
+        : await BankBalanceService.instance.getDefaultBank();
+
     Map<String, dynamic> parsedData;
     try {
       final apiRes = await ApiService.instance.parseVoiceExpense(
         query: cleanText,
+        defaultBank: preferredDefaultBank,
       );
       if (apiRes != null &&
           apiRes['success'] == true &&
           apiRes['data'] != null) {
         parsedData = apiRes['data'] as Map<String, dynamic>;
       } else {
-        parsedData = parseLocally(cleanText);
+        parsedData = parseLocally(cleanText, defaultBank: preferredDefaultBank);
       }
     } catch (e) {
       if (kDebugMode) {
         print('Voice API call failed, falling back to local parser: $e');
       }
-      parsedData = parseLocally(cleanText);
+      parsedData = parseLocally(cleanText, defaultBank: preferredDefaultBank);
     }
 
     final String action = parsedData['action']?.toString() ?? 'create';
@@ -415,8 +426,18 @@ class VoiceExpenseService {
     final String category = parsedData['category']?.toString() ?? 'Other';
     final String note = parsedData['note']?.toString() ?? cleanText;
     final String type = parsedData['type']?.toString() ?? 'Expense';
+    final lowerClean = cleanText.toLowerCase();
+    final explicitBankInSpeech =
+        lowerClean.contains('sbi') ||
+        lowerClean.contains('canara') ||
+        lowerClean.contains('കാനറ') ||
+        lowerClean.contains('എസ്.ബി.ഐ');
     final String bankAccount =
-        parsedData['bankAccount']?.toString() ?? TransactionModel.bankSbi;
+        (!explicitBankInSpeech &&
+            overrideBank != null &&
+            overrideBank.isNotEmpty)
+        ? overrideBank
+        : (parsedData['bankAccount']?.toString() ?? preferredDefaultBank);
 
     // Normalizing timestamp to UTC as per architectural contract
     final utcTimestamp = DateTime.now().toUtc().toIso8601String();
