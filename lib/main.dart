@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import 'core/db/app_database.dart';
 import 'core/permissions/app_permissions.dart';
+import 'core/services/auth_service.dart';
 import 'core/services/custom_options_service.dart';
+import 'core/services/sync_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'features/daily_log/daily_log_controller.dart';
@@ -16,6 +18,8 @@ Future<void> main() async {
     PermissionService.instance.init(),
     CustomOptionsService.instance.init(),
     ThemeController.instance.init(),
+    AuthService.instance.init(),
+    SyncService.instance.init(),
   ]);
   await AppDatabase.instance.init();
   await Future.wait([
@@ -23,6 +27,7 @@ Future<void> main() async {
     FixedBillsController.instance.loadBills(),
     DailyLogController.instance.loadMonth(),
   ]);
+  await SyncService.instance.refreshPendingCount();
   runApp(const ManikuttiApp());
 }
 

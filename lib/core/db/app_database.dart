@@ -153,6 +153,44 @@ class AppDatabase {
     await db.delete('transactions', where: 'id = ?', whereArgs: [id]);
   }
 
+  Future<List<TransactionEntry>> getUnsyncedTransactions() async {
+    final db = await database;
+    final rows = await db.query(
+      'transactions',
+      where: 'synced = 0',
+      orderBy: 'date_utc ASC',
+    );
+    return rows.map(TransactionEntry.fromMap).toList();
+  }
+
+  Future<void> markTransactionsSynced(List<String> ids) async {
+    if (ids.isEmpty) return;
+    final db = await database;
+    final batch = db.batch();
+    for (final id in ids) {
+      batch.update(
+        'transactions',
+        {'synced': 1},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
+  Future<void> upsertRemoteTransaction(TransactionEntry entry) async {
+    final db = await database;
+    final normalized = entry.copyWith(
+      dateUtc: _ensureUtcIso(entry.dateUtc),
+      synced: 1,
+    );
+    await db.insert(
+      'transactions',
+      normalized.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
   Future<List<FixedBill>> getFixedBills() async {
     final db = await database;
     final rows = await db.query(
@@ -233,6 +271,50 @@ class AppDatabase {
   Future<void> deleteDailyLog(String id) async {
     final db = await database;
     await db.delete('daily_logs', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<List<DailyLogEntry>> getUnsyncedDailyLogs() async {
+    final db = await database;
+    final rows = await db.query(
+      'daily_logs',
+      where: 'synced = 0',
+      orderBy: 'date_utc ASC',
+    );
+    return rows.map(DailyLogEntry.fromMap).toList();
+  }
+
+  Future<void> markDailyLogsSynced(List<String> ids) async {
+    if (ids.isEmpty) return;
+    final db = await database;
+    final batch = db.batch();
+    for (final id in ids) {
+      batch.update(
+        'daily_logs',
+        {'synced': 1},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
+  Future<void> upsertRemoteDailyLog(DailyLogEntry entry) async {
+    final db = await database;
+    final normalized = DailyLogEntry(
+      id: entry.id,
+      dateUtc: _ensureUtcIso(entry.dateUtc),
+      activityTitle: entry.activityTitle,
+      eventType: entry.eventType,
+      location: entry.location,
+      note: entry.note,
+      linkedTransactionId: entry.linkedTransactionId,
+      synced: 1,
+    );
+    await db.insert(
+      'daily_logs',
+      normalized.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   String _ensureUtcIso(String dateValue) {
