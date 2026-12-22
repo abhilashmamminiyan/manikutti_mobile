@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/v1_defaults.dart';
 import '../../core/models/transaction_entry.dart';
+import '../../core/services/custom_options_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_utils.dart';
+import '../../core/widgets/type_selector_chips.dart';
 import 'money_controller.dart';
 
 /// Full-screen Add / Edit form for Income and Expense records.
@@ -29,6 +31,8 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
   final _amountController = TextEditingController();
   final _noteController = TextEditingController();
   final _locationController = TextEditingController();
+  final _customCategoryController = TextEditingController();
+  final _customIncomeKindController = TextEditingController();
 
   late String _type;
   late String _paymentMode;
@@ -69,6 +73,8 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
     _amountController.dispose();
     _noteController.dispose();
     _locationController.dispose();
+    _customCategoryController.dispose();
+    _customIncomeKindController.dispose();
     super.dispose();
   }
 
@@ -98,14 +104,31 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
     final amount = double.parse(_amountController.text.trim());
     final isIncome = _type == 'income';
 
+    final resolvedIncomeKind = isIncome
+        ? (_incomeKind == 'Other'
+              ? await CustomOptionsService.instance.addCustom(
+                  OptionGroup.incomeKind,
+                  _customIncomeKindController.text,
+                )
+              : _incomeKind)
+        : null;
+    final resolvedCategory = isIncome
+        ? (resolvedIncomeKind ?? 'Other')
+        : (_category == 'Other'
+              ? await CustomOptionsService.instance.addCustom(
+                  OptionGroup.expenseCategory,
+                  _customCategoryController.text,
+                )
+              : _category);
+
     final entry = TransactionEntry(
       id: widget.existing?.id ?? MoneyController.generateId(),
       dateUtc: AppDateUtils.toUtcIso(_selectedDate),
       type: _type,
-      incomeKind: isIncome ? _incomeKind : null,
+      incomeKind: resolvedIncomeKind,
       paymentMode: _paymentMode,
       amount: amount,
-      category: isIncome ? _incomeKind : _category,
+      category: resolvedCategory,
       note: _noteController.text.trim(),
       location: _locationController.text.trim(),
       fixedBillId: widget.existing?.fixedBillId,
@@ -307,32 +330,24 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
               ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children:
-                  (isIncome
-                          ? V1Defaults.incomeKinds
-                          : V1Defaults.expenseCategories)
-                      .map(
-                        (item) => ChoiceChip(
-                          label: Text(item),
-                          selected: isIncome
-                              ? _incomeKind == item
-                              : _category == item,
-                          onSelected: (_) {
-                            setState(() {
-                              if (isIncome) {
-                                _incomeKind = item;
-                              } else {
-                                _category = item;
-                              }
-                            });
-                          },
-                        ),
-                      )
-                      .toList(),
-            ),
+            if (isIncome)
+              TypeSelectorChips(
+                group: OptionGroup.incomeKind,
+                selectedValue: _incomeKind,
+                onChanged: (value) => setState(() => _incomeKind = value),
+                customController: _customIncomeKindController,
+                customLabel: 'Custom income type',
+                customHint: 'e.g. Freelance, Refund, Gift',
+              )
+            else
+              TypeSelectorChips(
+                group: OptionGroup.expenseCategory,
+                selectedValue: _category,
+                onChanged: (value) => setState(() => _category = value),
+                customController: _customCategoryController,
+                customLabel: 'Custom category',
+                customHint: 'e.g. Coffee, Bike Repair, Gifts',
+              ),
             const SizedBox(height: 16),
             Card(
               child: ListTile(

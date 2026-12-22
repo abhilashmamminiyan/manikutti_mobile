@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../core/constants/v1_defaults.dart';
 import '../../core/models/daily_log_entry.dart';
 import '../../core/models/transaction_entry.dart';
 import '../../core/permissions/app_permissions.dart';
+import '../../core/services/custom_options_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../money/money_controller.dart';
@@ -67,13 +67,18 @@ class _DailyLogScreenState extends State<DailyLogScreen> {
   Widget build(BuildContext context) {
     final controller = DailyLogController.instance;
     final moneyController = MoneyController.instance;
+    final optionsService = CustomOptionsService.instance;
     final canEdit = PermissionService.instance.can(
       AppPermission.manageDailyLog,
     );
 
     return Scaffold(
       body: ListenableBuilder(
-        listenable: Listenable.merge([controller, moneyController]),
+        listenable: Listenable.merge([
+          controller,
+          moneyController,
+          optionsService,
+        ]),
         builder: (context, _) {
           final items = controller.filteredEntries;
           final loggedDays = controller.loggedDays;
@@ -171,17 +176,19 @@ class _DailyLogScreenState extends State<DailyLogScreen> {
                           controller.clearFilters();
                         },
                       ),
-                      ...V1Defaults.eventTypes.map(
-                        (type) => Padding(
-                          padding: const EdgeInsets.only(left: 6),
-                          child: FilterChip(
-                            label: Text(type),
-                            selected: controller.eventTypeFilter == type,
-                            onSelected: (_) =>
-                                controller.setEventTypeFilter(type),
+                      ...optionsService
+                          .optionsFor(OptionGroup.eventType)
+                          .map(
+                            (type) => Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: FilterChip(
+                                label: Text(type),
+                                selected: controller.eventTypeFilter == type,
+                                onSelected: (_) =>
+                                    controller.setEventTypeFilter(type),
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
                     ],
                   ),
                 ),

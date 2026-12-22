@@ -4,8 +4,10 @@ import '../../core/constants/v1_defaults.dart';
 import '../../core/models/daily_log_entry.dart';
 import '../../core/models/transaction_entry.dart';
 import '../../core/permissions/app_permissions.dart';
+import '../../core/services/custom_options_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_utils.dart';
+import '../../core/widgets/type_selector_chips.dart';
 import '../money/money_controller.dart';
 import 'daily_log_controller.dart';
 
@@ -26,6 +28,8 @@ class _AddEditDailyLogScreenState extends State<AddEditDailyLogScreen> {
   final _locationController = TextEditingController();
   final _noteController = TextEditingController();
   final _spendAmountController = TextEditingController();
+  final _customEventTypeController = TextEditingController();
+  final _customCategoryController = TextEditingController();
 
   late String _eventType;
   late DateTime _selectedDate;
@@ -58,6 +62,8 @@ class _AddEditDailyLogScreenState extends State<AddEditDailyLogScreen> {
     _locationController.dispose();
     _noteController.dispose();
     _spendAmountController.dispose();
+    _customEventTypeController.dispose();
+    _customCategoryController.dispose();
     super.dispose();
   }
 
@@ -89,10 +95,23 @@ class _AddEditDailyLogScreenState extends State<AddEditDailyLogScreen> {
     final title = _titleController.text.trim();
     final location = _locationController.text.trim();
 
+    final resolvedEventType = _eventType == 'Other'
+        ? await CustomOptionsService.instance.addCustom(
+            OptionGroup.eventType,
+            _customEventTypeController.text,
+          )
+        : _eventType;
+
     try {
       if (!_isEditing && _addLinkedSpend) {
         final spend = double.tryParse(_spendAmountController.text.trim());
         if (spend != null && spend > 0) {
+          final resolvedCategory = _spendCategory == 'Other'
+              ? await CustomOptionsService.instance.addCustom(
+                  OptionGroup.expenseCategory,
+                  _customCategoryController.text,
+                )
+              : _spendCategory;
           linkedTxId = MoneyController.generateId();
           await MoneyController.instance.addTransaction(
             TransactionEntry(
@@ -101,7 +120,7 @@ class _AddEditDailyLogScreenState extends State<AddEditDailyLogScreen> {
               type: 'expense',
               paymentMode: _spendMode,
               amount: spend,
-              category: _spendCategory,
+              category: resolvedCategory,
               note: title,
               location: location,
               synced: 0,
@@ -114,7 +133,7 @@ class _AddEditDailyLogScreenState extends State<AddEditDailyLogScreen> {
         id: widget.existing?.id ?? DailyLogController.generateId(),
         dateUtc: dateUtc,
         activityTitle: title,
-        eventType: _eventType,
+        eventType: resolvedEventType,
         location: location,
         note: _noteController.text.trim(),
         linkedTransactionId: linkedTxId,
@@ -222,18 +241,13 @@ class _AddEditDailyLogScreenState extends State<AddEditDailyLogScreen> {
               ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: V1Defaults.eventTypes
-                  .map(
-                    (type) => ChoiceChip(
-                      label: Text(type),
-                      selected: _eventType == type,
-                      onSelected: (_) => setState(() => _eventType = type),
-                    ),
-                  )
-                  .toList(),
+            TypeSelectorChips(
+              group: OptionGroup.eventType,
+              selectedValue: _eventType,
+              onChanged: (value) => setState(() => _eventType = value),
+              customController: _customEventTypeController,
+              customLabel: 'Custom event type',
+              customHint: 'e.g. Study, Family, Sports',
             ),
             const SizedBox(height: 16),
             TextFormField(
@@ -334,27 +348,20 @@ class _AddEditDailyLogScreenState extends State<AddEditDailyLogScreen> {
                               }).toList(),
                             ),
                             const SizedBox(height: 10),
-                            DropdownButtonFormField<String>(
-                              initialValue: _spendCategory,
-                              decoration: InputDecoration(
-                                labelText: 'Category',
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              items: V1Defaults.expenseCategories
-                                  .map(
-                                    (cat) => DropdownMenuItem(
-                                      value: cat,
-                                      child: Text(cat),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: (value) {
-                                if (value != null) {
-                                  setState(() => _spendCategory = value);
-                                }
-                              },
+                            Text(
+                              'Category',
+                              style: Theme.of(context).textTheme.titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(height: 8),
+                            TypeSelectorChips(
+                              group: OptionGroup.expenseCategory,
+                              selectedValue: _spendCategory,
+                              onChanged: (value) =>
+                                  setState(() => _spendCategory = value),
+                              customController: _customCategoryController,
+                              customLabel: 'Custom category',
+                              customHint: 'e.g. Coffee, Parking, Tickets',
                             ),
                           ],
                         ),
