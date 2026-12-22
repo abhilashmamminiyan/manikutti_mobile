@@ -120,7 +120,7 @@ class DashboardScreen extends StatelessWidget {
                   text: 'Day 2: Clean v1 skeleton & role/permission guard',
                 ),
                 const _ChecklistRow(
-                  done: false,
+                  done: true,
                   text: 'Day 3: SQLite + Income/Expense (Cash vs Online)',
                 ),
                 const _ChecklistRow(
