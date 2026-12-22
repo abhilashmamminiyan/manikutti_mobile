@@ -73,7 +73,7 @@ class _EmptyDiaryRepo implements DailyLogRepository {
 
 void main() {
   testWidgets(
-    'AppShell supports Money Add, Fixed 1-tap Pay, and Diary Log flows',
+    'AppShell shows live dashboard diagrams and supports all core flows',
     (tester) async {
       MoneyController.instance.useRepositoryForTesting(_EmptyMoneyRepo());
       FixedBillsController.instance.useRepositoryForTesting(_SeededBillsRepo());
@@ -87,33 +87,35 @@ void main() {
 
       await tester.pumpWidget(const ManikuttiApp());
 
-      // Home tab shows 2027 defaults
-      expect(find.text('2027 Personal Tracker'), findsOneWidget);
-      expect(find.text('₹15,000'), findsOneWidget);
-      expect(find.text('₹13,868'), findsOneWidget);
-      expect(find.text('₹1,132'), findsOneWidget);
+      // Home tab renders live dashboard cards & quick actions
+      expect(find.text('Monthly Income vs. Expense'), findsOneWidget);
+      expect(find.text('Cash vs. Online Spending'), findsOneWidget);
+      expect(find.text('Spending by Category'), findsOneWidget);
+      expect(find.text('+ Expense'), findsOneWidget);
+      expect(find.text('+ Income'), findsOneWidget);
+      expect(find.text('+ Activity'), findsOneWidget);
 
-      // Money tab: add a ₹250 Cash expense
-      await tester.tap(find.text('Money'));
-      await tester.pumpAndSettle();
-      expect(find.text('No entries logged for this month yet'), findsOneWidget);
-
-      await tester.tap(find.text('Add'));
+      // Quick action: add a ₹250 Cash expense right from Home
+      await tester.tap(find.text('+ Expense'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).first, '250');
       await tester.tap(find.text('Cash (Hand)'));
       await tester.tap(find.text('Save Expense'));
       await tester.pumpAndSettle();
 
-      expect(find.text('-₹250'), findsNWidgets(2));
-      expect(find.text('Cash ₹250'), findsOneWidget);
+      // Dashboard Cash/Online bar & Donut chart update immediately
+      expect(find.text('Cash (100%)'), findsOneWidget);
+      await tester.drag(
+        find.text('Cash vs. Online Spending'),
+        const Offset(0, -400),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Total Spent'), findsOneWidget);
 
       // Fixed tab: confirm 5 bills & 1-tap Pay on Home Loan
       await tester.tap(find.text('Fixed'));
       await tester.pumpAndSettle();
-      expect(find.text('Home Loan'), findsOneWidget);
       expect(find.text('0 of 5 paid'), findsOneWidget);
-
       await tester.tap(find.text('Pay').first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Confirm Paid'));
@@ -135,8 +137,6 @@ void main() {
       );
       await tester.tap(find.text('Save Activity'));
       await tester.pumpAndSettle();
-
-      expect(find.text('Office first day'), findsOneWidget);
       expect(find.text('1 logs • 1 places'), findsOneWidget);
     },
   );

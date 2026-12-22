@@ -25,11 +25,13 @@ class _AppShellState extends State<AppShell> {
     '2027 Diary',
   ];
 
-  static const List<Widget> _pages = [
-    DashboardScreen(),
-    MoneyScreen(),
-    FixedBillsScreen(),
-    DailyLogScreen(),
+  late final List<Widget> _pages = [
+    DashboardScreen(
+      onNavigateTab: (index) => setState(() => _selectedIndex = index),
+    ),
+    const MoneyScreen(),
+    const FixedBillsScreen(),
+    const DailyLogScreen(),
   ];
 
   @override

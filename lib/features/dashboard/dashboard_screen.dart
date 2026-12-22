@@ -4,152 +4,411 @@ import '../../core/constants/v1_defaults.dart';
 import '../../core/permissions/app_permissions.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_utils.dart';
+import '../daily_log/add_edit_daily_log_screen.dart';
+import '../daily_log/daily_log_controller.dart';
+import '../fixed_bills/fixed_bills_controller.dart';
+import '../money/add_edit_transaction_screen.dart';
+import '../money/money_controller.dart';
+import 'widgets/cash_online_split_bar.dart';
+import 'widgets/category_donut_chart.dart';
 
+/// Home dashboard with live monthly diagrams (no running balance tracking).
 class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key});
+  const DashboardScreen({super.key, this.onNavigateTab});
+
+  final ValueChanged<int>? onNavigateTab;
+
+  DateTime _defaultDateForSelectedMonth() {
+    final month = MoneyController.instance.selectedMonth;
+    final now = DateTime.now();
+    if (month.year == now.year && month.month == now.month) return now;
+    return DateTime(month.year, month.month, 1, 10);
+  }
+
+  Future<void> _openMoneyForm(BuildContext context, String type) async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => AddEditTransactionScreen(
+          initialType: type,
+          defaultDate: _defaultDateForSelectedMonth(),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openDiaryForm(BuildContext context) async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) =>
+            AddEditDailyLogScreen(defaultDate: _defaultDateForSelectedMonth()),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final money = MoneyController.instance;
+    final bills = FixedBillsController.instance;
+    final diary = DailyLogController.instance;
     final role = PermissionService.instance.currentRole;
+    final canMoney = PermissionService.instance.can(AppPermission.manageMoney);
+    final canDiary = PermissionService.instance.can(
+      AppPermission.manageDailyLog,
+    );
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      V1Defaults.trackerYearLabel,
-                      style: textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Chip(
-                      avatar: const Icon(
-                        Icons.verified_user_outlined,
-                        size: 16,
-                      ),
-                      label: Text(role.label),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Monthly income vs. expense only — no running balance tracking.',
-                  style: textTheme.bodySmall,
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _MetricTile(
-                        label: 'Basic Salary',
-                        value: AppDateUtils.formatRupees(
-                          V1Defaults.basicSalary,
-                        ),
-                        color: AppTheme.incomeGreen,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _MetricTile(
-                        label: 'Fixed Monthly',
-                        value: AppDateUtils.formatRupees(
-                          V1Defaults.totalFixedMonthly,
-                        ),
-                        color: AppTheme.expenseRed,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppTheme.brandTeal.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(12),
+    return ListenableBuilder(
+      listenable: Listenable.merge([money, bills, diary]),
+      builder: (context, _) {
+        final summary = money.summary;
+        final fixedProgress = FixedBillsProgress.compute(
+          bills.activeBills,
+          money.entries,
+        );
+        final textTheme = Theme.of(context).textTheme;
+        final netColor = summary.net >= 0
+            ? AppTheme.brandTeal
+            : AppTheme.expenseRed;
+
+        return RefreshIndicator(
+          onRefresh: () async {
+            await Future.wait([
+              money.loadMonth(),
+              bills.loadBills(),
+              diary.loadMonth(money.selectedMonth),
+            ]);
+          },
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            children: [
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'Base buffer before bonuses',
-                        style: textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                      IconButton(
+                        tooltip: 'Previous month',
+                        icon: const Icon(Icons.chevron_left),
+                        onPressed: () {
+                          money.previousMonth();
+                          diary.previousMonth();
+                        },
                       ),
-                      Text(
-                        AppDateUtils.formatRupees(V1Defaults.monthlyBaseBuffer),
-                        style: textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.brandTeal,
-                        ),
+                      Column(
+                        children: [
+                          Text(
+                            AppDateUtils.formatMonth(money.selectedMonth),
+                            style: textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(role.label, style: textTheme.bodySmall),
+                        ],
+                      ),
+                      IconButton(
+                        tooltip: 'Next month',
+                        icon: const Icon(Icons.chevron_right),
+                        onPressed: () {
+                          money.nextMonth();
+                          diary.nextMonth();
+                        },
                       ),
                     ],
                   ),
                 ),
+              ),
+              if (canMoney || canDiary) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    if (canMoney)
+                      Expanded(
+                        child: _QuickActionButton(
+                          icon: Icons.remove_circle_outline,
+                          label: '+ Expense',
+                          color: AppTheme.expenseRed,
+                          onTap: () => _openMoneyForm(context, 'expense'),
+                        ),
+                      ),
+                    if (canMoney) const SizedBox(width: 8),
+                    if (canMoney)
+                      Expanded(
+                        child: _QuickActionButton(
+                          icon: Icons.add_circle_outline,
+                          label: '+ Income',
+                          color: AppTheme.incomeGreen,
+                          onTap: () => _openMoneyForm(context, 'income'),
+                        ),
+                      ),
+                    if (canMoney && canDiary) const SizedBox(width: 8),
+                    if (canDiary)
+                      Expanded(
+                        child: _QuickActionButton(
+                          icon: Icons.event_note_outlined,
+                          label: '+ Activity',
+                          color: AppTheme.brandTeal,
+                          onTap: () => _openDiaryForm(context),
+                        ),
+                      ),
+                  ],
+                ),
               ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Ready for Next Steps',
-                  style: textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Monthly Income vs. Expense',
+                        style: textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _StatBox(
+                              label: 'Income',
+                              value: AppDateUtils.formatRupees(
+                                summary.totalIncome,
+                              ),
+                              color: AppTheme.incomeGreen,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _StatBox(
+                              label: 'Expense',
+                              value: AppDateUtils.formatRupees(
+                                summary.totalExpense,
+                              ),
+                              color: AppTheme.expenseRed,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _StatBox(
+                              label: 'Net',
+                              value: AppDateUtils.formatRupees(summary.net),
+                              color: netColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          _InfoPill(
+                            text:
+                                'Salary ${AppDateUtils.formatRupees(summary.salaryIncome)}',
+                            color: AppTheme.incomeGreen,
+                          ),
+                          if (summary.bonusIncome > 0)
+                            _InfoPill(
+                              text:
+                                  'Bonus ${AppDateUtils.formatRupees(summary.bonusIncome)}',
+                              color: const Color(0xFF7C3AED),
+                            ),
+                          _InfoPill(
+                            text:
+                                'Plan buffer ${AppDateUtils.formatRupees(V1Defaults.monthlyBaseBuffer)}',
+                            color: AppTheme.brandTeal,
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 8),
-                const _ChecklistRow(
-                  done: true,
-                  text: 'Day 2: Clean v1 skeleton & role/permission guard',
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Cash vs. Online Spending',
+                        style: textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      CashOnlineSplitBar(
+                        cashSpent: summary.cashSpent,
+                        onlineSpent: summary.onlineSpent,
+                      ),
+                    ],
+                  ),
                 ),
-                const _ChecklistRow(
-                  done: true,
-                  text: 'Day 3: SQLite + Income/Expense (Cash vs Online)',
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Spending by Category',
+                            style: textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (onNavigateTab != null)
+                            TextButton(
+                              onPressed: () => onNavigateTab!(1),
+                              child: const Text('See All'),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      CategoryDonutChart(
+                        totalsByCategory: summary.expenseByCategory,
+                        totalSpent: summary.totalExpense,
+                      ),
+                    ],
+                  ),
                 ),
-                const _ChecklistRow(
-                  done: true,
-                  text: 'Day 4: Fixed ₹13,868 1-tap monthly checklist',
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Fixed Bills (${fixedProgress.paidCount}/${fixedProgress.totalCount})',
+                            style: textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (onNavigateTab != null)
+                            TextButton(
+                              onPressed: () => onNavigateTab!(2),
+                              child: const Text('Manage'),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: LinearProgressIndicator(
+                          value: fixedProgress.ratio,
+                          minHeight: 8,
+                          backgroundColor: AppTheme.brandTeal.withValues(
+                            alpha: 0.12,
+                          ),
+                          valueColor: AlwaysStoppedAnimation(
+                            fixedProgress.paidCount ==
+                                        fixedProgress.totalCount &&
+                                    fixedProgress.totalCount > 0
+                                ? AppTheme.incomeGreen
+                                : AppTheme.brandTeal,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${AppDateUtils.formatRupees(fixedProgress.totalPaid)} paid of ${AppDateUtils.formatRupees(fixedProgress.totalExpected)}',
+                        style: textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
                 ),
-                const _ChecklistRow(
-                  done: true,
-                  text: 'Day 5: 2027 Daily activities, events & locations',
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: ListTile(
+                  onTap: onNavigateTab != null ? () => onNavigateTab!(3) : null,
+                  leading: CircleAvatar(
+                    backgroundColor: AppTheme.brandTeal.withValues(alpha: 0.12),
+                    child: const Icon(
+                      Icons.event_note_outlined,
+                      color: AppTheme.brandTeal,
+                    ),
+                  ),
+                  title: const Text(
+                    '2027 Daily Diary',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    diary.entries.isEmpty
+                        ? 'No activities logged this month yet.'
+                        : '${diary.entries.length} activities • ${diary.uniqueLocations.length} places visited\nLatest: ${diary.entries.first.activityTitle}',
+                  ),
+                  isThreeLine: diary.entries.isNotEmpty,
+                  trailing: const Icon(Icons.chevron_right),
                 ),
-                const _ChecklistRow(
-                  done: false,
-                  text: 'Day 6: Category donut chart & Cash/Online diagram',
-                ),
-                const _ChecklistRow(
-                  done: false,
-                  text: 'Day 7: New 2027 Google Sheet sync & CSV backup',
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 }
 
-class _MetricTile extends StatelessWidget {
-  const _MetricTile({
+class _QuickActionButton extends StatelessWidget {
+  const _QuickActionButton({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: color.withValues(alpha: 0.10),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+          child: Column(
+            children: [
+              Icon(icon, color: color, size: 22),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatBox extends StatelessWidget {
+  const _StatBox({
     required this.label,
     required this.value,
     required this.color,
@@ -162,21 +421,23 @@ class _MetricTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: color,
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
             ),
           ),
         ],
@@ -185,28 +446,27 @@ class _MetricTile extends StatelessWidget {
   }
 }
 
-class _ChecklistRow extends StatelessWidget {
-  const _ChecklistRow({required this.done, required this.text});
+class _InfoPill extends StatelessWidget {
+  const _InfoPill({required this.text, required this.color});
 
-  final bool done;
   final String text;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Icon(
-            done ? Icons.check_circle : Icons.radio_button_unchecked,
-            size: 18,
-            color: done ? AppTheme.incomeGreen : Colors.grey,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
-          ),
-        ],
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: color,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }
