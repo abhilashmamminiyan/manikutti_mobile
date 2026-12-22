@@ -4,8 +4,10 @@ import '../../core/constants/v1_defaults.dart';
 import '../../core/models/fixed_bill.dart';
 import '../../core/models/transaction_entry.dart';
 import '../../core/permissions/app_permissions.dart';
+import '../../core/services/custom_options_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_utils.dart';
+import '../../core/widgets/type_selector_chips.dart';
 import '../money/money_controller.dart';
 import 'fixed_bills_controller.dart';
 
@@ -180,6 +182,7 @@ class FixedBillsScreen extends StatelessWidget {
     final dueDayController = TextEditingController(
       text: (existing?.dueDay ?? 5).toString(),
     );
+    final customCategoryController = TextEditingController();
     var category = existing?.category ?? 'Bills & Wi-Fi';
     final isEditing = existing != null;
 
@@ -276,28 +279,22 @@ class FixedBillsScreen extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      initialValue:
-                          V1Defaults.expenseCategories.contains(category)
-                          ? category
-                          : 'Other',
-                      decoration: InputDecoration(
-                        labelText: 'Category',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                    Text(
+                      'Category',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
-                      items: V1Defaults.expenseCategories
-                          .map(
-                            (cat) =>
-                                DropdownMenuItem(value: cat, child: Text(cat)),
-                          )
-                          .toList(),
-                      onChanged: (value) {
-                        if (value != null) {
-                          setSheetState(() => category = value);
-                        }
-                      },
+                    ),
+                    const SizedBox(height: 8),
+                    TypeSelectorChips(
+                      group: OptionGroup.expenseCategory,
+                      selectedValue: category,
+                      onChanged: (value) =>
+                          setSheetState(() => category = value),
+                      customController: customCategoryController,
+                      customLabel: 'Custom category',
+                      customHint: 'e.g. Subscription, Rent, Gym',
+                      validateCustom: false,
                     ),
                     const SizedBox(height: 16),
                     SizedBox(
@@ -318,6 +315,12 @@ class FixedBillsScreen extends StatelessWidget {
                           if (title.isEmpty || amount == null || amount <= 0) {
                             return;
                           }
+                          final resolvedCategory = category == 'Other'
+                              ? await CustomOptionsService.instance.addCustom(
+                                  OptionGroup.expenseCategory,
+                                  customCategoryController.text,
+                                )
+                              : category;
                           await FixedBillsController.instance.saveBill(
                             FixedBill(
                               id:
@@ -325,7 +328,7 @@ class FixedBillsScreen extends StatelessWidget {
                                   FixedBillsController.generateId(),
                               title: title,
                               defaultAmount: amount,
-                              category: category,
+                              category: resolvedCategory,
                               dueDay: dueDay,
                             ),
                           );
@@ -348,6 +351,7 @@ class FixedBillsScreen extends StatelessWidget {
     titleController.dispose();
     amountController.dispose();
     dueDayController.dispose();
+    customCategoryController.dispose();
   }
 
   @override
