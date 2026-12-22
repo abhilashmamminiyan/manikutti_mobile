@@ -1,17 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
-    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
-    <uses-permission android:name="android.permission.VIBRATE"/>
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
-    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
-    <uses-permission android:name="android.permission.RECEIVE_SMS"/>
-    <uses-permission android:name="android.permission.READ_SMS"/>
+
     <application
         android:allowBackup="false"
         android:fullBackupContent="false"
-        android:label="Manikutti - Finance Tracker"
+        android:label="Manikutti"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon">
         <activity
@@ -23,157 +16,14 @@
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize">
-            <!-- Specifies an Android theme to apply to this Activity as soon as
-                 the Android process has started. This theme is visible to the user
-                 while the Flutter UI initializes. After that, this theme continues
-                 to determine the Window background behind the Flutter UI. -->
             <meta-data
-              android:name="io.flutter.embedding.android.NormalTheme"
-              android:resource="@style/NormalTheme"
-              />
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-
-            <!-- Deep linking for Main App (Add Transaction, Dashboard & Family Invite Join) -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="manikutti" android:host="add-transaction" />
-                <data android:scheme="manikutti" android:host="dashboard" />
-                <data android:scheme="manikutti" android:host="join" />
-            </intent-filter>
-
-            <!-- HTTPS App Links for Next.js Web Domain (MainActivity) -->
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="manikutti.vercel.app" android:pathPrefix="/add-transaction" />
-                <data android:scheme="https" android:host="manikutti.vercel.app" android:pathPrefix="/dashboard" />
-                <data android:scheme="https" android:host="manikutti.vercel.app" android:pathPrefix="/join-family" />
-            </intent-filter>
-
-            <!-- App Shortcuts & Assistant Actions -->
-            <meta-data
-                android:name="android.app.shortcuts"
-                android:resource="@xml/shortcuts" />
-
-            <!-- Receive Payment Screenshots via Android Share Sheet -->
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="image/*" />
-            </intent-filter>
         </activity>
-
-        <!-- Translucent floating voice dialog activity (Option B: Home screen overlay) -->
-        <activity
-            android:name=".VoiceDialogActivity"
-            android:theme="@style/TransparentTheme"
-            android:launchMode="singleInstance"
-            android:taskAffinity="com.abhilash.manikutti.voice"
-            android:excludeFromRecents="true"
-            android:exported="true"
-            android:hardwareAccelerated="true"
-            android:windowSoftInputMode="adjustResize">
-            <meta-data
-                android:name="io.flutter.Entrypoint"
-                android:value="voiceDialogMain" />
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="manikutti" android:host="voice-dialog" />
-                <data android:scheme="manikutti" android:host="voice-expense" />
-            </intent-filter>
-
-            <!-- HTTPS App Links for Next.js Web Domain (VoiceDialogActivity) -->
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="manikutti.vercel.app" android:pathPrefix="/voice-dialog" />
-                <data android:scheme="https" android:host="manikutti.vercel.app" android:pathPrefix="/voice-expense" />
-            </intent-filter>
-        </activity>
-
-
-        <!-- Quick Settings Tile in Android Notification Shade -->
-        <service
-            android:name=".ManikuttiVoiceTileService"
-            android:label="Voice Expense"
-            android:icon="@drawable/ic_tile_mic"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-        </service>
-
-        <!-- Home Screen AppWidget Receiver -->
-        <receiver
-            android:name=".ManikuttiHomeWidgetProvider"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/manikutti_widget_info" />
-        </receiver>
-
-        <!-- SMS Transaction Auto-Capture BroadcastReceiver -->
-        <receiver
-            android:name=".SmsTransactionReceiver"
-            android:exported="true"
-            android:permission="android.permission.BROADCAST_SMS">
-            <intent-filter android:priority="999">
-                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
-            </intent-filter>
-        </receiver>
-
-        <!-- Notification & Home Widget Action Receiver for SMS Confirm/Dismiss -->
-        <receiver
-            android:name=".SmsWidgetActionReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.abhilash.manikutti.ACTION_SMS_CONFIRM_LOG" />
-                <action android:name="com.abhilash.manikutti.ACTION_SMS_DISMISS" />
-            </intent-filter>
-        </receiver>
-
-        <!-- Interactive Home Screen Keypad Quick-Log Widget Receiver -->
-        <receiver
-            android:name=".ManikuttiQuickLogWidgetProvider"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.abhilash.manikutti.ACTION_KEYPAD_DIGIT" />
-                <action android:name="com.abhilash.manikutti.ACTION_KEYPAD_PRESET" />
-                <action android:name="com.abhilash.manikutti.ACTION_KEYPAD_BACKSPACE" />
-                <action android:name="com.abhilash.manikutti.ACTION_KEYPAD_CLEAR" />
-                <action android:name="com.abhilash.manikutti.ACTION_SET_CATEGORY" />
-                <action android:name="com.abhilash.manikutti.ACTION_CYCLE_CATEGORY" />
-                <action android:name="com.abhilash.manikutti.ACTION_SAVE_EXPENSE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/manikutti_quick_log_widget_info" />
-        </receiver>
-
-        <!-- FileProvider for sharing payment screenshots directly to WhatsApp -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
 
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
@@ -181,24 +31,11 @@
             android:name="flutterEmbedding"
             android:value="2" />
     </application>
-    <!-- Required to query activities that can process text, see:
-         https://developer.android.com/training/package-visibility and
-         https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT.
 
-         In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
-        <intent>
-            <action android:name="android.speech.RecognitionService" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.SEND" />
-            <data android:mimeType="image/*" />
-        </intent>
-        <package android:name="com.whatsapp" />
-        <package android:name="com.whatsapp.w4b" />
     </queries>
 </manifest>
