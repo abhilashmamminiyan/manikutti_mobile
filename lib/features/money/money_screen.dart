@@ -194,6 +194,7 @@ class _MoneyScreenState extends State<MoneyScreen> {
       ),
       floatingActionButton: canEdit
           ? FloatingActionButton.extended(
+              heroTag: 'money_add_fab',
               onPressed: () => _openForm(),
               backgroundColor: AppTheme.brandTeal,
               foregroundColor: Colors.white,

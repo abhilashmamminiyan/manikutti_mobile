@@ -2,6 +2,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../constants/v1_defaults.dart';
+import '../models/daily_log_entry.dart';
 import '../models/fixed_bill.dart';
 import '../models/transaction_entry.dart';
 import '../utils/date_utils.dart';
@@ -159,6 +160,79 @@ class AppDatabase {
       orderBy: 'due_day ASC, title ASC',
     );
     return rows.map(FixedBill.fromMap).toList();
+  }
+
+  Future<void> upsertFixedBill(FixedBill bill) async {
+    final db = await database;
+    await db.insert(
+      'fixed_bills',
+      bill.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deleteFixedBill(String id) async {
+    final db = await database;
+    await db.delete('fixed_bills', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<List<DailyLogEntry>> getAllDailyLogs() async {
+    final db = await database;
+    final rows = await db.query('daily_logs', orderBy: 'date_utc DESC');
+    return rows.map(DailyLogEntry.fromMap).toList();
+  }
+
+  Future<List<DailyLogEntry>> getDailyLogsForMonth(String monthKey) async {
+    final all = await getAllDailyLogs();
+    return all
+        .where(
+          (entry) => AppDateUtils.monthKeyFromUtc(entry.dateUtc) == monthKey,
+        )
+        .toList();
+  }
+
+  Future<void> insertDailyLog(DailyLogEntry entry) async {
+    final db = await database;
+    final normalized = DailyLogEntry(
+      id: entry.id,
+      dateUtc: _ensureUtcIso(entry.dateUtc),
+      activityTitle: entry.activityTitle,
+      eventType: entry.eventType,
+      location: entry.location,
+      note: entry.note,
+      linkedTransactionId: entry.linkedTransactionId,
+      synced: 0,
+    );
+    await db.insert(
+      'daily_logs',
+      normalized.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> updateDailyLog(DailyLogEntry entry) async {
+    final db = await database;
+    final normalized = DailyLogEntry(
+      id: entry.id,
+      dateUtc: _ensureUtcIso(entry.dateUtc),
+      activityTitle: entry.activityTitle,
+      eventType: entry.eventType,
+      location: entry.location,
+      note: entry.note,
+      linkedTransactionId: entry.linkedTransactionId,
+      synced: 0,
+    );
+    await db.update(
+      'daily_logs',
+      normalized.toMap(),
+      where: 'id = ?',
+      whereArgs: [normalized.id],
+    );
+  }
+
+  Future<void> deleteDailyLog(String id) async {
+    final db = await database;
+    await db.delete('daily_logs', where: 'id = ?', whereArgs: [id]);
   }
 
   String _ensureUtcIso(String dateValue) {

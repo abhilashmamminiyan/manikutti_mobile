@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'core/db/app_database.dart';
 import 'core/permissions/app_permissions.dart';
 import 'core/theme/app_theme.dart';
+import 'features/daily_log/daily_log_controller.dart';
+import 'features/fixed_bills/fixed_bills_controller.dart';
 import 'features/money/money_controller.dart';
 import 'features/shell/app_shell.dart';
 
@@ -10,7 +12,11 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await PermissionService.instance.init();
   await AppDatabase.instance.init();
-  await MoneyController.instance.loadMonth();
+  await Future.wait([
+    MoneyController.instance.loadMonth(),
+    FixedBillsController.instance.loadBills(),
+    DailyLogController.instance.loadMonth(),
+  ]);
   runApp(const ManikuttiApp());
 }
 

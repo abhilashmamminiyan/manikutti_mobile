@@ -124,11 +124,11 @@ class DashboardScreen extends StatelessWidget {
                   text: 'Day 3: SQLite + Income/Expense (Cash vs Online)',
                 ),
                 const _ChecklistRow(
-                  done: false,
+                  done: true,
                   text: 'Day 4: Fixed ₹13,868 1-tap monthly checklist',
                 ),
                 const _ChecklistRow(
-                  done: false,
+                  done: true,
                   text: 'Day 5: 2027 Daily activities, events & locations',
                 ),
                 const _ChecklistRow(
