@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/db/app_database.dart';
 import '../../core/models/daily_log_entry.dart';
+import '../../core/services/sync_service.dart';
 import '../../core/utils/date_utils.dart';
 
 abstract class DailyLogRepository {
@@ -166,11 +167,13 @@ class DailyLogController extends ChangeNotifier {
   Future<void> addLog(DailyLogEntry entry) async {
     await _repository.insert(entry);
     await loadMonth(AppDateUtils.fromUtcIso(entry.dateUtc));
+    SyncService.instance.triggerAutoSync();
   }
 
   Future<void> updateLog(DailyLogEntry entry) async {
     await _repository.update(entry);
     await loadMonth(AppDateUtils.fromUtcIso(entry.dateUtc));
+    SyncService.instance.triggerAutoSync();
   }
 
   Future<void> deleteLog(String id) async {

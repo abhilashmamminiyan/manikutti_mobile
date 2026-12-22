@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/db/app_database.dart';
 import '../../core/models/transaction_entry.dart';
+import '../../core/services/sync_service.dart';
 import '../../core/utils/date_utils.dart';
 
 /// Filter options for the Money tab.
@@ -261,11 +262,13 @@ class MoneyController extends ChangeNotifier {
   Future<void> addTransaction(TransactionEntry entry) async {
     await _repository.insert(entry);
     await loadMonth(AppDateUtils.fromUtcIso(entry.dateUtc));
+    SyncService.instance.triggerAutoSync();
   }
 
   Future<void> updateTransaction(TransactionEntry entry) async {
     await _repository.update(entry);
     await loadMonth(AppDateUtils.fromUtcIso(entry.dateUtc));
+    SyncService.instance.triggerAutoSync();
   }
 
   Future<void> deleteTransaction(String id) async {
