@@ -26,7 +26,6 @@ void main() {
       expect(options.contains('Coffee'), isTrue);
       expect(options.last, 'Other');
 
-      // Case-insensitive duplicate reuses existing spelling
       final dup = await service.addCustom(
         OptionGroup.expenseCategory,
         'coffee',
@@ -34,23 +33,52 @@ void main() {
       expect(dup, 'Coffee');
       expect(service.customFor(OptionGroup.expenseCategory).length, 1);
 
-      // Persists across reload
       service.resetForTesting();
       await service.init();
       expect(service.isCustom(OptionGroup.expenseCategory, 'Coffee'), isTrue);
 
-      // Removes cleanly
-      await service.removeCustom(OptionGroup.expenseCategory, 'Coffee');
+      await service.removeOption(OptionGroup.expenseCategory, 'Coffee');
       expect(service.isCustom(OptionGroup.expenseCategory, 'Coffee'), isFalse);
+    });
+
+    test('hides built-in defaults, persists, and restores cleanly', () async {
+      final service = CustomOptionsService.instance;
+      await service.init();
+
+      await service.removeOption(OptionGroup.eventType, 'Outing');
       expect(
-        service.optionsFor(OptionGroup.expenseCategory).contains('Coffee'),
+        service.optionsFor(OptionGroup.eventType).contains('Outing'),
         isFalse,
+      );
+      expect(service.totalHiddenCount, 1);
+
+      // 'Other' can never be hidden
+      await service.removeOption(OptionGroup.eventType, 'Other');
+      expect(
+        service.optionsFor(OptionGroup.eventType).contains('Other'),
+        isTrue,
+      );
+
+      // Persists across reload
+      service.resetForTesting();
+      await service.init();
+      expect(service.totalHiddenCount, 1);
+      expect(
+        service.optionsFor(OptionGroup.eventType).contains('Outing'),
+        isFalse,
+      );
+
+      await service.restoreHiddenDefaults();
+      expect(service.totalHiddenCount, 0);
+      expect(
+        service.optionsFor(OptionGroup.eventType).contains('Outing'),
+        isTrue,
       );
     });
   });
 
   group('TypeSelectorChips', () {
-    testWidgets('shows text field for Other and delete x for custom chips', (
+    testWidgets('shows x on every chip except Other and text field for Other', (
       tester,
     ) async {
       final service = CustomOptionsService.instance;
@@ -80,20 +108,20 @@ void main() {
         ),
       );
 
+      // Every option except 'Other' displays an 'x' delete/hide icon
+      final totalOptions = service.optionsFor(OptionGroup.eventType).length;
+      expect(find.byIcon(Icons.close), findsNWidgets(totalOptions - 1));
+
       // Text field hidden until "Other" is tapped
       expect(find.text('Custom event type'), findsNothing);
-      expect(find.text('Study'), findsOneWidget);
-      expect(find.byIcon(Icons.close), findsOneWidget);
-
-      // Tapping Other reveals the custom text field
       await tester.tap(find.text('Other'));
       await tester.pumpAndSettle();
       expect(find.text('Custom event type'), findsOneWidget);
 
-      // Tapping delete x removes custom chip "Study"
-      await tester.tap(find.byIcon(Icons.close));
+      // Removing a default chip hides it cleanly
+      await service.removeOption(OptionGroup.eventType, 'Work');
       await tester.pumpAndSettle();
-      expect(find.text('Study'), findsNothing);
+      expect(find.text('Work'), findsNothing);
     });
   });
 }

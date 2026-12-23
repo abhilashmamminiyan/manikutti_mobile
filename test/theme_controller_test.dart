@@ -36,6 +36,9 @@ void main() {
 
     await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
 
+    await tester.drag(find.byType(ListView), const Offset(0, -450));
+    await tester.pumpAndSettle();
+
     expect(find.text('Theme Mode'), findsOneWidget);
     expect(find.text('Dark'), findsOneWidget);
 

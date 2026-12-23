@@ -179,6 +179,7 @@ class DailyLogController extends ChangeNotifier {
   Future<void> deleteLog(String id) async {
     await _repository.delete(id);
     await loadMonth();
+    await SyncService.instance.queueDelete('dailyLogs', id);
   }
 
   static String generateId() {

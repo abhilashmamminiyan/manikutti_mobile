@@ -3,21 +3,26 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../constants/v1_defaults.dart';
 
-/// All type/category groups that support custom "Other" options.
+/// All type/category groups that support custom "Other" options and hiding defaults.
 enum OptionGroup {
-  expenseCategory('v1_custom_expense_categories'),
-  incomeKind('v1_custom_income_kinds'),
-  eventType('v1_custom_event_types');
+  expenseCategory(
+    'v1_custom_expense_categories',
+    'v1_hidden_expense_categories',
+  ),
+  incomeKind('v1_custom_income_kinds', 'v1_hidden_income_kinds'),
+  eventType('v1_custom_event_types', 'v1_hidden_event_types');
 
-  const OptionGroup(this.prefsKey);
+  const OptionGroup(this.prefsKey, this.hiddenPrefsKey);
 
   final String prefsKey;
+  final String hiddenPrefsKey;
 }
 
-/// Offline-first store for user-defined options added via "Other".
+/// Offline-first store for user-defined options and hidden built-in defaults.
 ///
-/// Custom entries persist in `SharedPreferences` and appear as selectable
-/// chips with a delete `x` button across every form using that [OptionGroup].
+/// Every chip except `'Other'` shows an `x` button:
+/// - Custom options are removed permanently from the list.
+/// - Built-in defaults are hidden (and can be restored anytime in Settings).
 class CustomOptionsService extends ChangeNotifier {
   CustomOptionsService._();
 
@@ -25,6 +30,9 @@ class CustomOptionsService extends ChangeNotifier {
 
   final Map<OptionGroup, List<String>> _custom = {
     for (final group in OptionGroup.values) group: <String>[],
+  };
+  final Map<OptionGroup, Set<String>> _hiddenDefaults = {
+    for (final group in OptionGroup.values) group: <String>{},
   };
 
   Future<void> init() async {
@@ -35,6 +43,13 @@ class CustomOptionsService extends ChangeNotifier {
           .map((item) => item.trim())
           .where((item) => item.isNotEmpty)
           .toList();
+
+      final hidden =
+          prefs.getStringList(group.hiddenPrefsKey) ?? const <String>[];
+      _hiddenDefaults[group] = hidden
+          .map((item) => item.trim().toLowerCase())
+          .where((item) => item.isNotEmpty)
+          .toSet();
     }
     notifyListeners();
   }
@@ -53,10 +68,16 @@ class CustomOptionsService extends ChangeNotifier {
   List<String> customFor(OptionGroup group) =>
       List.unmodifiable(_custom[group] ?? const <String>[]);
 
-  /// Returns defaults (excluding `'Other'`), followed by custom options,
+  int get totalHiddenCount =>
+      _hiddenDefaults.values.fold<int>(0, (sum, set) => sum + set.length);
+
+  /// Returns visible defaults (excluding `'Other'`), followed by custom options,
   /// followed by `'Other'` at the end.
   List<String> optionsFor(OptionGroup group) {
-    final base = defaultsFor(group).where((item) => item != 'Other');
+    final hidden = _hiddenDefaults[group] ?? const <String>{};
+    final base = defaultsFor(
+      group,
+    ).where((item) => item != 'Other' && !hidden.contains(item.toLowerCase()));
     final custom = _custom[group] ?? const <String>[];
     return [...base, ...custom, 'Other'];
   }
@@ -68,7 +89,7 @@ class CustomOptionsService extends ChangeNotifier {
     );
   }
 
-  /// Adds [rawValue] to [group] if valid & not a duplicate.
+  /// Adds [rawValue] to [group] (or unhides it if it was a hidden default).
   /// Returns the normalized label to store on the record.
   Future<String> addCustom(OptionGroup group, String rawValue) async {
     final cleaned = rawValue.trim();
@@ -77,8 +98,24 @@ class CustomOptionsService extends ChangeNotifier {
     final lower = cleaned.toLowerCase();
     if (lower == 'other') return 'Other';
 
-    // Reuse existing default or custom spelling if already present.
-    for (final existing in optionsFor(group)) {
+    final prefs = await SharedPreferences.getInstance();
+
+    // If the user re-types a hidden default, restore it cleanly.
+    final matchingDefault = defaultsFor(
+      group,
+    ).firstWhere((d) => d.toLowerCase() == lower, orElse: () => '');
+    if (matchingDefault.isNotEmpty) {
+      final hidden = Set<String>.from(_hiddenDefaults[group] ?? const {});
+      if (hidden.remove(lower)) {
+        _hiddenDefaults[group] = hidden;
+        notifyListeners();
+        await prefs.setStringList(group.hiddenPrefsKey, hidden.toList());
+      }
+      return matchingDefault;
+    }
+
+    // Reuse existing custom spelling if already present.
+    for (final existing in _custom[group] ?? const <String>[]) {
       if (existing.toLowerCase() == lower) {
         return existing;
       }
@@ -89,9 +126,28 @@ class CustomOptionsService extends ChangeNotifier {
     _custom[group] = list;
     notifyListeners();
 
-    final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(group.prefsKey, list);
     return cleaned;
+  }
+
+  /// Removes a custom option or hides a built-in default (`'Other'` cannot be removed).
+  Future<void> removeOption(OptionGroup group, String value) async {
+    final lower = value.trim().toLowerCase();
+    if (lower.isEmpty || lower == 'other') return;
+
+    if (isCustom(group, value)) {
+      await removeCustom(group, value);
+      return;
+    }
+
+    final hidden = Set<String>.from(_hiddenDefaults[group] ?? const {});
+    if (!hidden.add(lower)) return;
+
+    _hiddenDefaults[group] = hidden;
+    notifyListeners();
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(group.hiddenPrefsKey, hidden.toList());
   }
 
   Future<void> removeCustom(OptionGroup group, String value) async {
@@ -108,11 +164,24 @@ class CustomOptionsService extends ChangeNotifier {
     await prefs.setStringList(group.prefsKey, list);
   }
 
+  Future<void> restoreHiddenDefaults() async {
+    for (final group in OptionGroup.values) {
+      _hiddenDefaults[group] = <String>{};
+    }
+    notifyListeners();
+
+    final prefs = await SharedPreferences.getInstance();
+    for (final group in OptionGroup.values) {
+      await prefs.remove(group.hiddenPrefsKey);
+    }
+  }
+
   /// Resets in-memory state cleanly for unit/widget tests.
   @visibleForTesting
   void resetForTesting() {
     for (final group in OptionGroup.values) {
       _custom[group] = <String>[];
+      _hiddenDefaults[group] = <String>{};
     }
     notifyListeners();
   }

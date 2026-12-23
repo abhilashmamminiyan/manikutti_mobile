@@ -14,10 +14,29 @@ import '../models/fixed_bill.dart';
 import '../models/transaction_entry.dart';
 import 'auth_service.dart';
 
+class PendingDelete {
+  const PendingDelete({required this.table, required this.id});
+
+  final String table; // 'transactions' | 'fixedBills' | 'dailyLogs'
+  final String id;
+
+  Map<String, String> toJson() => {'table': table, 'id': id};
+
+  static PendingDelete? fromJson(Map<String, dynamic> json) {
+    final table = json['table']?.toString() ?? '';
+    final id = json['id']?.toString() ?? '';
+    if (table.isEmpty || id.isEmpty) return null;
+    return PendingDelete(table: table, id: id);
+  }
+
+  String get key => '$table:$id';
+}
+
 class SyncResult {
   const SyncResult({
     required this.uploadedTransactions,
     required this.uploadedDailyLogs,
+    required this.deletedRemoteCount,
     required this.totalTransactions,
     required this.totalDailyLogs,
     required this.totalFixedBills,
@@ -26,6 +45,7 @@ class SyncResult {
 
   final int uploadedTransactions;
   final int uploadedDailyLogs;
+  final int deletedRemoteCount;
   final int totalTransactions;
   final int totalDailyLogs;
   final int totalFixedBills;
@@ -34,23 +54,29 @@ class SyncResult {
 
 /// Additive, offline-first sync engine for the 2027 tabs on the existing
 /// Manikutti Personal Google Spreadsheet (`Transactions_2027`, `Fixed_Bills_2027`,
-/// `Daily_Logs_2027`). Never deletes local SQLite data.
+/// `Daily_Logs_2027`).
+///
+/// Deletes are queued offline in `SharedPreferences` and flushed via
+/// `DELETE /api/sheets/v1-sync` so deleted rows never reappear on the next sync.
 class SyncService extends ChangeNotifier {
   SyncService._();
 
   static final SyncService instance = SyncService._();
 
   static const String _lastSyncKey = 'v1_last_sync_utc';
+  static const String _pendingDeletesKey = 'v1_pending_deletes';
 
   bool _syncing = false;
   DateTime? _lastSyncAt;
   String? _lastError;
   int _pendingCount = 0;
+  List<PendingDelete> _pendingDeletes = const [];
 
   bool get isSyncing => _syncing;
   DateTime? get lastSyncAt => _lastSyncAt;
   String? get lastError => _lastError;
   int get pendingCount => _pendingCount;
+  List<PendingDelete> get pendingDeletes => List.unmodifiable(_pendingDeletes);
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
@@ -58,37 +84,93 @@ class SyncService extends ChangeNotifier {
     if (raw != null && raw.isNotEmpty) {
       _lastSyncAt = DateTime.tryParse(raw)?.toLocal();
     }
+    _pendingDeletes = _loadPendingDeletesFromPrefs(prefs);
     notifyListeners();
+  }
+
+  List<PendingDelete> _loadPendingDeletesFromPrefs(SharedPreferences prefs) {
+    final rawList = prefs.getStringList(_pendingDeletesKey) ?? const [];
+    final parsed = <PendingDelete>[];
+    for (final rawItem in rawList) {
+      try {
+        final decoded = jsonDecode(rawItem) as Map<String, dynamic>;
+        final entry = PendingDelete.fromJson(decoded);
+        if (entry != null) parsed.add(entry);
+      } catch (_) {}
+    }
+    return parsed;
+  }
+
+  Future<void> _savePendingDeletes(List<PendingDelete> list) async {
+    _pendingDeletes = list;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+      _pendingDeletesKey,
+      list.map((e) => jsonEncode(e.toJson())).toList(),
+    );
+  }
+
+  /// Queues a remote deletion so offline deletes never resurrect on next sync.
+  Future<void> queueDelete(String table, String id) async {
+    final key = '$table:$id';
+    final next = List<PendingDelete>.from(_pendingDeletes);
+    if (!next.any((item) => item.key == key)) {
+      next.add(PendingDelete(table: table, id: id));
+      await _savePendingDeletes(next);
+      _pendingCount = _pendingCount + 1;
+      notifyListeners();
+    }
+    triggerAutoSync();
   }
 
   Future<void> refreshPendingCount() async {
     final unsyncedTx = await AppDatabase.instance.getUnsyncedTransactions();
     final unsyncedLogs = await AppDatabase.instance.getUnsyncedDailyLogs();
-    _pendingCount = unsyncedTx.length + unsyncedLogs.length;
+    _pendingCount =
+        unsyncedTx.length + unsyncedLogs.length + _pendingDeletes.length;
     notifyListeners();
   }
 
   /// Pure helper selecting remote transactions safe to insert/update locally
-  /// without overwriting any pending local (`synced == 0`) edits.
+  /// without overwriting pending edits or resurrecting locally deleted rows.
   static List<TransactionEntry> selectRemoteTransactionsToMerge({
     required Set<String> pendingLocalIds,
     required List<TransactionEntry> remoteItems,
+    Set<String> deletedLocalIds = const <String>{},
   }) {
     return remoteItems
-        .where((item) => !pendingLocalIds.contains(item.id))
+        .where(
+          (item) =>
+              !pendingLocalIds.contains(item.id) &&
+              !deletedLocalIds.contains(item.id),
+        )
         .toList();
   }
 
   static List<DailyLogEntry> selectRemoteLogsToMerge({
     required Set<String> pendingLocalIds,
     required List<DailyLogEntry> remoteItems,
+    Set<String> deletedLocalIds = const <String>{},
   }) {
     return remoteItems
-        .where((item) => !pendingLocalIds.contains(item.id))
+        .where(
+          (item) =>
+              !pendingLocalIds.contains(item.id) &&
+              !deletedLocalIds.contains(item.id),
+        )
         .toList();
   }
 
-  /// Non-blocking auto-sync triggered after local SQLite writes.
+  static List<FixedBill> selectRemoteBillsToMerge({
+    required List<FixedBill> remoteItems,
+    Set<String> deletedLocalIds = const <String>{},
+  }) {
+    return remoteItems
+        .where((item) => !deletedLocalIds.contains(item.id))
+        .toList();
+  }
+
+  /// Non-blocking auto-sync triggered after local SQLite writes/deletes.
   /// Silently skips if signed out, offline, or already syncing.
   void triggerAutoSync() {
     if (!AuthService.instance.isSignedIn || _syncing) return;
@@ -96,6 +178,7 @@ class SyncService extends ChangeNotifier {
       (_) => SyncResult(
         uploadedTransactions: 0,
         uploadedDailyLogs: 0,
+        deletedRemoteCount: 0,
         totalTransactions: 0,
         totalDailyLogs: 0,
         totalFixedBills: 0,
@@ -121,9 +204,59 @@ class SyncService extends ChangeNotifier {
 
     try {
       final db = AppDatabase.instance;
-      final unsyncedTx = await db.getUnsyncedTransactions();
-      final unsyncedLogs = await db.getUnsyncedDailyLogs();
-      final fixedBills = await db.getFixedBills();
+
+      // 1. Flush pending deletes FIRST so removed items stay deleted remotely.
+      var deletedRemoteCount = 0;
+      final remainingDeletes = <PendingDelete>[];
+      for (final item in List<PendingDelete>.from(_pendingDeletes)) {
+        try {
+          final deleteResponse = await http.delete(
+            Uri.parse('${AuthService.apiBaseUrl}/api/sheets/v1-sync'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode(item.toJson()),
+          );
+          if (deleteResponse.statusCode == 401) {
+            await AuthService.instance.signOut();
+            throw Exception('Session expired. Please sign in again.');
+          }
+          if (deleteResponse.statusCode == 200) {
+            deletedRemoteCount++;
+          } else {
+            remainingDeletes.add(item);
+          }
+        } catch (e) {
+          if (e.toString().contains('Session expired')) rethrow;
+          remainingDeletes.add(item);
+        }
+      }
+      await _savePendingDeletes(remainingDeletes);
+
+      final deletedTxIds = remainingDeletes
+          .where((e) => e.table == 'transactions')
+          .map((e) => e.id)
+          .toSet();
+      final deletedBillIds = remainingDeletes
+          .where((e) => e.table == 'fixedBills')
+          .map((e) => e.id)
+          .toSet();
+      final deletedLogIds = remainingDeletes
+          .where((e) => e.table == 'dailyLogs')
+          .map((e) => e.id)
+          .toSet();
+
+      // 2. Push unsynced local writes & pull latest remote rows.
+      final unsyncedTx = (await db.getUnsyncedTransactions())
+          .where((tx) => !deletedTxIds.contains(tx.id))
+          .toList();
+      final unsyncedLogs = (await db.getUnsyncedDailyLogs())
+          .where((log) => !deletedLogIds.contains(log.id))
+          .toList();
+      final fixedBills = (await db.getFixedBills())
+          .where((bill) => !deletedBillIds.contains(bill.id))
+          .toList();
 
       final payload = {
         'transactions': unsyncedTx
@@ -187,13 +320,11 @@ class SyncService extends ChangeNotifier {
         throw Exception(body['error']?.toString() ?? 'Sync failed');
       }
 
-      // Mark pushed rows synced locally.
       final pushedTxIds = unsyncedTx.map((e) => e.id).toList();
       final pushedLogIds = unsyncedLogs.map((e) => e.id).toList();
       await db.markTransactionsSynced(pushedTxIds);
       await db.markDailyLogsSynced(pushedLogIds);
 
-      // Additive merge from server (never deletes local rows).
       final remoteTx = ((body['transactions'] as List?) ?? const [])
           .map((raw) => _txFromApi(raw as Map<String, dynamic>))
           .toList();
@@ -204,7 +335,7 @@ class SyncService extends ChangeNotifier {
           .map((raw) => _logFromApi(raw as Map<String, dynamic>))
           .toList();
 
-      // Guard against any local writes saved while the request was in flight.
+      // Guard against mid-flight local writes and still-pending deletes.
       final stillPendingTxIds = (await db.getUnsyncedTransactions())
           .map((e) => e.id)
           .toSet();
@@ -215,15 +346,20 @@ class SyncService extends ChangeNotifier {
       for (final tx in selectRemoteTransactionsToMerge(
         pendingLocalIds: stillPendingTxIds,
         remoteItems: remoteTx,
+        deletedLocalIds: deletedTxIds,
       )) {
         await db.upsertRemoteTransaction(tx);
       }
-      for (final bill in remoteBills) {
+      for (final bill in selectRemoteBillsToMerge(
+        remoteItems: remoteBills,
+        deletedLocalIds: deletedBillIds,
+      )) {
         await db.upsertFixedBill(bill);
       }
       for (final log in selectRemoteLogsToMerge(
         pendingLocalIds: stillPendingLogIds,
         remoteItems: remoteLogs,
+        deletedLocalIds: deletedLogIds,
       )) {
         await db.upsertRemoteDailyLog(log);
       }
@@ -243,6 +379,7 @@ class SyncService extends ChangeNotifier {
       return SyncResult(
         uploadedTransactions: pushedTxIds.length,
         uploadedDailyLogs: pushedLogIds.length,
+        deletedRemoteCount: deletedRemoteCount,
         totalTransactions: remoteTx.length,
         totalDailyLogs: remoteLogs.length,
         totalFixedBills: remoteBills.length,
@@ -290,4 +427,11 @@ class SyncService extends ChangeNotifier {
     linkedTransactionId: json['linkedTransactionId']?.toString(),
     synced: 1,
   );
+
+  @visibleForTesting
+  void resetPendingDeletesForTesting() {
+    _pendingDeletes = const [];
+    _pendingCount = 0;
+    notifyListeners();
+  }
 }

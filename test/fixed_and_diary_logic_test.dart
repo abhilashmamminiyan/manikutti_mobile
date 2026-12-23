@@ -7,6 +7,7 @@ import 'package:manikutti_flutter/core/utils/date_utils.dart';
 import 'package:manikutti_flutter/features/daily_log/daily_log_controller.dart';
 import 'package:manikutti_flutter/features/fixed_bills/fixed_bills_controller.dart';
 import 'package:manikutti_flutter/features/money/money_controller.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _InMemoryMoneyRepo implements TransactionRepository {
   final List<TransactionEntry> items = [];
@@ -67,6 +68,11 @@ class _InMemoryDiaryRepo implements DailyLogRepository {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   group('FixedBillsProgress & controller', () {
     test('tracks paid count, amount, and remaining out of ₹13,868', () async {
       final moneyRepo = _InMemoryMoneyRepo();

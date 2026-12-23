@@ -274,6 +274,7 @@ class MoneyController extends ChangeNotifier {
   Future<void> deleteTransaction(String id) async {
     await _repository.delete(id);
     await loadMonth();
+    await SyncService.instance.queueDelete('transactions', id);
   }
 
   /// Simple collision-resistant client ID (no extra uuid dependency needed).
