@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import '../services/custom_options_service.dart';
 
 /// Reusable chip selector that reveals a text input when "Other" is selected
-/// and renders previously saved custom options with an `x` delete button.
+/// and renders every other chip (both custom and built-in default) with an `x`
+/// button to remove or hide it.
 class TypeSelectorChips extends StatelessWidget {
   const TypeSelectorChips({
     super.key,
@@ -43,20 +44,23 @@ class TypeSelectorChips extends StatelessWidget {
               spacing: 8,
               runSpacing: 6,
               children: options.map((item) {
-                final isCustom = service.isCustom(group, item);
                 final isSelected = effectiveValue == item;
 
-                if (isCustom) {
+                if (item != 'Other') {
+                  final isCustom = service.isCustom(group, item);
                   return InputChip(
                     label: Text(item),
                     selected: isSelected,
                     onSelected: (_) => onChanged(item),
                     deleteIcon: const Icon(Icons.close, size: 16),
-                    deleteButtonTooltipMessage: 'Remove $item',
+                    deleteButtonTooltipMessage: isCustom
+                        ? 'Remove $item'
+                        : 'Hide $item',
                     onDeleted: () async {
-                      await service.removeCustom(group, item);
+                      await service.removeOption(group, item);
                       if (effectiveValue == item) {
-                        onChanged(service.defaultsFor(group).first);
+                        final remaining = service.optionsFor(group);
+                        onChanged(remaining.first);
                       }
                     },
                   );

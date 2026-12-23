@@ -3,12 +3,16 @@ import 'package:flutter/services.dart';
 
 import '../../core/constants/v1_defaults.dart';
 import '../../core/permissions/app_permissions.dart';
+import '../../core/services/app_lock_service.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/csv_export_service.dart';
+import '../../core/services/custom_options_service.dart';
+import '../../core/services/salary_settings_service.dart';
 import '../../core/services/sync_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/utils/date_utils.dart';
+import '../auth/pin_lock_screen.dart';
 import '../money/money_controller.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -91,8 +95,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Synced! Uploaded ${result.uploadedTransactions} money & '
-            '${result.uploadedDailyLogs} diary items '
+            'Synced! +${result.uploadedTransactions} money, '
+            '+${result.uploadedDailyLogs} diary, '
+            '-${result.deletedRemoteCount} deleted '
             '(total ${result.totalTransactions} / ${result.totalDailyLogs}).',
           ),
         ),
@@ -103,6 +108,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
         SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
       );
     }
+  }
+
+  Future<void> _editBasicSalary() async {
+    final current = SalarySettingsService.instance.basicSalary;
+    final controller = TextEditingController(
+      text: current == current.roundToDouble()
+          ? current.toStringAsFixed(0)
+          : current.toStringAsFixed(2),
+    );
+
+    final updated = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Edit Basic Monthly Salary'),
+        content: TextField(
+          controller: controller,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          autofocus: true,
+          decoration: InputDecoration(
+            labelText: 'Monthly Basic Salary (₹)',
+            prefixText: '₹ ',
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.brandTeal),
+            onPressed: () {
+              final parsed = double.tryParse(controller.text.trim());
+              if (parsed == null || parsed <= 0) return;
+              Navigator.of(dialogContext).pop(parsed);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+
+    controller.dispose();
+    if (updated != null) {
+      await SalarySettingsService.instance.setBasicSalary(updated);
+    }
+  }
+
+  Future<void> _setupPin() async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const PinLockScreen(isSetup: true)),
+    );
   }
 
   Future<void> _saveCsvFiles() async {
@@ -166,6 +223,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final themeController = ThemeController.instance;
     final authService = AuthService.instance;
     final syncService = SyncService.instance;
+    final lockService = AppLockService.instance;
+    final salaryService = SalarySettingsService.instance;
+    final optionsService = CustomOptionsService.instance;
     final role = permissionService.currentRole;
     final canExport = permissionService.can(AppPermission.exportData);
     final selectedMonthLabel = AppDateUtils.formatMonth(
@@ -194,6 +254,57 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               subtitle: Text(role.description),
             ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Security',
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          ListenableBuilder(
+            listenable: lockService,
+            builder: (context, _) {
+              final enabled = lockService.isEnabled && lockService.hasPin;
+              return Card(
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      secondary: const Icon(
+                        Icons.lock_outline,
+                        color: AppTheme.brandTeal,
+                      ),
+                      title: const Text(
+                        '4-Digit PIN Lock',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        enabled
+                            ? 'Required every time you open Manikutti'
+                            : 'Off — tap to set a quick 4-digit PIN',
+                      ),
+                      value: enabled,
+                      onChanged: (turnOn) async {
+                        if (turnOn) {
+                          await _setupPin();
+                        } else {
+                          await lockService.disableLock();
+                        }
+                      },
+                    ),
+                    if (enabled)
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.pin_outlined, size: 20),
+                        title: const Text('Change 4-Digit PIN'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: _setupPin,
+                      ),
+                  ],
+                ),
+              );
+            },
           ),
           const SizedBox(height: 16),
           Text(
@@ -539,6 +650,80 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
           const SizedBox(height: 16),
           Text(
+            '2027 Budget Defaults',
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          ListenableBuilder(
+            listenable: Listenable.merge([salaryService, optionsService]),
+            builder: (context, _) {
+              final salary = salaryService.basicSalary;
+              final baseBuffer = salary - V1Defaults.totalFixedMonthly;
+              final hiddenCount = optionsService.totalHiddenCount;
+
+              return Card(
+                child: Column(
+                  children: [
+                    ListTile(
+                      dense: true,
+                      title: const Text('Basic Monthly Salary'),
+                      subtitle: const Text('Tap to edit your monthly baseline'),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            AppDateUtils.formatRupees(salary),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(width: 4),
+                          const Icon(Icons.edit_outlined, size: 16),
+                        ],
+                      ),
+                      onTap: _editBasicSalary,
+                    ),
+                    ListTile(
+                      dense: true,
+                      title: const Text('Total Fixed Expenses'),
+                      trailing: Text(
+                        AppDateUtils.formatRupees(V1Defaults.totalFixedMonthly),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    ListTile(
+                      dense: true,
+                      title: const Text('Base Buffer (Before Bonuses)'),
+                      trailing: Text(
+                        AppDateUtils.formatRupees(baseBuffer),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.brandTeal,
+                        ),
+                      ),
+                    ),
+                    if (hiddenCount > 0)
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.restore_outlined, size: 20),
+                        title: Text('Restore Hidden Categories ($hiddenCount)'),
+                        onTap: () async {
+                          await optionsService.restoreHiddenDefaults();
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Default categories restored!'),
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 16),
+          Text(
             'Active Role Permissions',
             style: Theme.of(
               context,
@@ -567,47 +752,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 );
               }).toList(),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            '2027 Budget Defaults',
-            style: Theme.of(
-              context,
-            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  dense: true,
-                  title: const Text('Basic Monthly Salary'),
-                  trailing: Text(
-                    AppDateUtils.formatRupees(V1Defaults.basicSalary),
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                ListTile(
-                  dense: true,
-                  title: const Text('Total Fixed Expenses'),
-                  trailing: Text(
-                    AppDateUtils.formatRupees(V1Defaults.totalFixedMonthly),
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                ListTile(
-                  dense: true,
-                  title: const Text('Base Buffer (Before Bonuses)'),
-                  trailing: Text(
-                    AppDateUtils.formatRupees(V1Defaults.monthlyBaseBuffer),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.brandTeal,
-                    ),
-                  ),
-                ),
-              ],
             ),
           ),
         ],

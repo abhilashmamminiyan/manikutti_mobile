@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../core/constants/v1_defaults.dart';
 import '../../core/permissions/app_permissions.dart';
+import '../../core/services/salary_settings_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../daily_log/add_edit_daily_log_screen.dart';
@@ -50,6 +50,7 @@ class DashboardScreen extends StatelessWidget {
     final money = MoneyController.instance;
     final bills = FixedBillsController.instance;
     final diary = DailyLogController.instance;
+    final salarySettings = SalarySettingsService.instance;
     final role = PermissionService.instance.currentRole;
     final canMoney = PermissionService.instance.can(AppPermission.manageMoney);
     final canDiary = PermissionService.instance.can(
@@ -57,13 +58,15 @@ class DashboardScreen extends StatelessWidget {
     );
 
     return ListenableBuilder(
-      listenable: Listenable.merge([money, bills, diary]),
+      listenable: Listenable.merge([money, bills, diary, salarySettings]),
       builder: (context, _) {
         final summary = money.summary;
         final fixedProgress = FixedBillsProgress.compute(
           bills.activeBills,
           money.entries,
         );
+        final planBuffer =
+            salarySettings.basicSalary - fixedProgress.totalExpected;
         final textTheme = Theme.of(context).textTheme;
         final netColor = summary.net >= 0
             ? AppTheme.brandTeal
@@ -219,7 +222,7 @@ class DashboardScreen extends StatelessWidget {
                             ),
                           _InfoPill(
                             text:
-                                'Plan buffer ${AppDateUtils.formatRupees(V1Defaults.monthlyBaseBuffer)}',
+                                'Plan buffer ${AppDateUtils.formatRupees(planBuffer)}',
                             color: AppTheme.brandTeal,
                           ),
                         ],

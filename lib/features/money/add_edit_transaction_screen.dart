@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/v1_defaults.dart';
 import '../../core/models/transaction_entry.dart';
 import '../../core/services/custom_options_service.dart';
+import '../../core/services/salary_settings_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../../core/widgets/type_selector_chips.dart';
@@ -266,11 +267,17 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
                 spacing: 8,
                 children: [
                   ActionChip(
-                    label: const Text('Salary ₹15,000'),
+                    label: Text(
+                      'Salary ${AppDateUtils.formatRupees(SalarySettingsService.instance.basicSalary)}',
+                    ),
                     onPressed: () {
+                      final salary = SalarySettingsService.instance.basicSalary;
                       setState(() {
                         _incomeKind = 'Salary';
-                        _amountController.text = '15000';
+                        _amountController.text =
+                            salary == salary.roundToDouble()
+                            ? salary.toStringAsFixed(0)
+                            : salary.toStringAsFixed(2);
                         if (_noteController.text.isEmpty) {
                           _noteController.text = 'Monthly Basic Salary';
                         }

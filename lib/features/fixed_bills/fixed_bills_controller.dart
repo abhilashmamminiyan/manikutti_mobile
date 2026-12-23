@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../core/db/app_database.dart';
 import '../../core/models/fixed_bill.dart';
 import '../../core/models/transaction_entry.dart';
+import '../../core/services/sync_service.dart';
 import '../../core/utils/date_utils.dart';
 import '../money/money_controller.dart';
 
@@ -131,11 +132,13 @@ class FixedBillsController extends ChangeNotifier {
   Future<void> saveBill(FixedBill bill) async {
     await _repository.upsert(bill);
     await loadBills();
+    SyncService.instance.triggerAutoSync();
   }
 
   Future<void> deleteBill(String id) async {
     await _repository.delete(id);
     await loadBills();
+    await SyncService.instance.queueDelete('fixedBills', id);
   }
 
   /// Logs a linked expense transaction for [bill] in the selected month.

@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 
 import 'core/db/app_database.dart';
 import 'core/permissions/app_permissions.dart';
+import 'core/services/app_lock_service.dart';
 import 'core/services/auth_service.dart';
 import 'core/services/custom_options_service.dart';
+import 'core/services/salary_settings_service.dart';
 import 'core/services/sync_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
+import 'features/auth/pin_lock_screen.dart';
 import 'features/daily_log/daily_log_controller.dart';
 import 'features/fixed_bills/fixed_bills_controller.dart';
 import 'features/money/money_controller.dart';
@@ -18,6 +21,8 @@ Future<void> main() async {
     PermissionService.instance.init(),
     CustomOptionsService.instance.init(),
     ThemeController.instance.init(),
+    SalarySettingsService.instance.init(),
+    AppLockService.instance.init(),
     AuthService.instance.init(),
     SyncService.instance.init(),
   ]);
@@ -37,15 +42,21 @@ class ManikuttiApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: ThemeController.instance,
+      listenable: Listenable.merge([
+        ThemeController.instance,
+        AppLockService.instance,
+      ]),
       builder: (context, _) {
+        final isLocked = AppLockService.instance.isLocked;
         return MaterialApp(
           title: 'Manikutti v1',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light(),
           darkTheme: AppTheme.dark(),
           themeMode: ThemeController.instance.themeMode,
-          home: const AppShell(),
+          home: isLocked
+              ? const PinLockScreen(isSetup: false)
+              : const AppShell(),
         );
       },
     );

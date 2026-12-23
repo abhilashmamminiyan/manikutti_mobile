@@ -4,6 +4,7 @@ import 'package:manikutti_flutter/core/models/fixed_bill.dart';
 import 'package:manikutti_flutter/core/models/transaction_entry.dart';
 import 'package:manikutti_flutter/core/utils/date_utils.dart';
 import 'package:manikutti_flutter/features/money/money_controller.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _InMemoryTransactionRepo implements TransactionRepository {
   final List<TransactionEntry> items = [];
@@ -33,6 +34,11 @@ class _InMemoryTransactionRepo implements TransactionRepository {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   group('Model serialization round-trips', () {
     test('TransactionEntry toMap/fromMap preserves all fields', () {
       final entry = TransactionEntry(
