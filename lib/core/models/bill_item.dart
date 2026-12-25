@@ -38,8 +38,68 @@ class BillUnits {
     'dozen',
   ];
 
-  /// Formats a numeric quantity cleanly without unnecessary trailing `.0`.
+  /// Common quick-select quantities for `kg` entries.
+  static const List<({String label, double value})> quickKgOptions = [
+    (label: '1/4', value: 0.25),
+    (label: '1/2', value: 0.5),
+    (label: '3/4', value: 0.75),
+    (label: '1', value: 1.0),
+    (label: '1 1/2', value: 1.5),
+    (label: '2', value: 2.0),
+  ];
+
+  /// Parses decimal (`0.5`, `1.25`), fraction (`1/2`, `1/4`, `3/4`), or mixed
+  /// fraction (`1 1/2`) quantity strings. Returns `null` if invalid.
+  static double? parseQuantity(String raw) {
+    final text = raw.trim().replaceAll(',', '');
+    if (text.isEmpty) return null;
+
+    // Mixed fraction, e.g. "1 1/2"
+    final mixedMatch = RegExp(r'^(\d+)\s+(\d+)\s*/\s*(\d+)$').firstMatch(text);
+    if (mixedMatch != null) {
+      final whole = double.tryParse(mixedMatch.group(1)!);
+      final numPart = double.tryParse(mixedMatch.group(2)!);
+      final denPart = double.tryParse(mixedMatch.group(3)!);
+      if (whole != null && numPart != null && denPart != null && denPart != 0) {
+        return whole + (numPart / denPart);
+      }
+      return null;
+    }
+
+    // Simple fraction, e.g. "1/2", "1/4", "3/4"
+    final fracMatch = RegExp(r'^(\d+)\s*/\s*(\d+)$').firstMatch(text);
+    if (fracMatch != null) {
+      final numPart = double.tryParse(fracMatch.group(1)!);
+      final denPart = double.tryParse(fracMatch.group(2)!);
+      if (numPart != null && denPart != null && denPart != 0) {
+        return numPart / denPart;
+      }
+      return null;
+    }
+
+    return double.tryParse(text);
+  }
+
+  /// Formats a numeric quantity cleanly, displaying common `kg` / `L` quarters
+  /// as `1/4`, `1/2`, `3/4` (e.g. `1/2 kg`, `1 1/4 kg`).
   static String formatQuantity(double quantity, String unit) {
+    if (unit == 'kg' || unit == 'L') {
+      final whole = quantity.floor();
+      final frac = quantity - whole;
+      String? fracText;
+      if ((frac - 0.25).abs() < 0.001) {
+        fracText = '1/4';
+      } else if ((frac - 0.5).abs() < 0.001) {
+        fracText = '1/2';
+      } else if ((frac - 0.75).abs() < 0.001) {
+        fracText = '3/4';
+      }
+      if (fracText != null) {
+        final qtyText = whole > 0 ? '$whole $fracText' : fracText;
+        return '$qtyText $unit';
+      }
+    }
+
     final qtyText = quantity == quantity.roundToDouble()
         ? quantity.toStringAsFixed(0)
         : quantity

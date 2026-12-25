@@ -419,7 +419,7 @@ class _ReceiptLineRow extends StatelessWidget {
                   color: ManikuttiReceiptCard._ink,
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  height: 1.2,
+                  height: 1.35,
                 ),
               ),
               const SizedBox(height: 1),
