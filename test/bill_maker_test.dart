@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:manikutti_flutter/core/models/bill_item.dart';
 import 'package:manikutti_flutter/core/services/bill_header_service.dart';
+import 'package:manikutti_flutter/core/services/bill_item_history_service.dart';
 import 'package:manikutti_flutter/features/bill_maker/bill_maker_screen.dart';
 import 'package:manikutti_flutter/features/bill_maker/widgets/manikutti_receipt_card.dart';
 
@@ -11,6 +12,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     BillHeaderService.instance.setForTesting(const BillHeaderConfig());
+    BillItemHistoryService.instance.resetForTesting();
   });
 
   group('BillDraft & BillUnits', () {
@@ -56,12 +58,52 @@ void main() {
       expect(BillDraft.formatAmount(120), '₹120');
     });
 
-    test('formats quantities cleanly across units', () {
+    test('formats quantities cleanly across units and kg fractions', () {
       expect(BillUnits.formatQuantity(2, 'pcs'), '2 pcs');
-      expect(BillUnits.formatQuantity(0.5, 'kg'), '0.5 kg');
-      expect(BillUnits.formatQuantity(1.25, 'L'), '1.25 L');
+      expect(BillUnits.formatQuantity(0.25, 'kg'), '1/4 kg');
+      expect(BillUnits.formatQuantity(0.5, 'kg'), '1/2 kg');
+      expect(BillUnits.formatQuantity(0.75, 'kg'), '3/4 kg');
+      expect(BillUnits.formatQuantity(1.5, 'kg'), '1 1/2 kg');
+      expect(BillUnits.formatQuantity(1.25, 'L'), '1 1/4 L');
       expect(BillUnits.formatQuantity(500, 'g'), '500 g');
     });
+
+    test('parses decimal, simple fraction, and mixed fraction quantities', () {
+      expect(BillUnits.parseQuantity('1/4'), closeTo(0.25, 0.0001));
+      expect(BillUnits.parseQuantity('1/2'), closeTo(0.5, 0.0001));
+      expect(BillUnits.parseQuantity('3/4'), closeTo(0.75, 0.0001));
+      expect(BillUnits.parseQuantity('1 1/2'), closeTo(1.5, 0.0001));
+      expect(BillUnits.parseQuantity('0.75'), closeTo(0.75, 0.0001));
+      expect(BillUnits.parseQuantity('1/0'), isNull);
+    });
+
+    test(
+      'BillItemHistoryService saves Malayalam & English item names',
+      () async {
+        final history = BillItemHistoryService.instance;
+        await history.load();
+        await history.remember(BillCategory.vegetable, 'തക്കാളി');
+        await history.remember(BillCategory.vegetable, 'Tomato');
+        await history.remember(BillCategory.vegetable, 'തക്കാളി');
+
+        final saved = history.savedFor(BillCategory.vegetable);
+        expect(saved, ['തക്കാളി', 'Tomato']);
+
+        final filtered = history.suggestionsFor(
+          BillCategory.vegetable,
+          query: 'തക്ക',
+        );
+        expect(filtered.saved, ['തക്കാളി']);
+
+        await history.remove(BillCategory.vegetable, 'Tomato');
+        expect(history.savedFor(BillCategory.vegetable), ['തക്കാളി']);
+
+        // Reload from SharedPreferences to verify persistence.
+        history.resetForTesting();
+        await history.load();
+        expect(history.savedFor(BillCategory.vegetable), ['തക്കാളി']);
+      },
+    );
 
     test('BillHeaderConfig round-trips JSON safely', () {
       const original = BillHeaderConfig(
@@ -193,13 +235,50 @@ void main() {
       expect(find.text('Fresh Groceries & Vegetables'), findsOneWidget);
       expect(find.text('Ph: 9876543210'), findsOneWidget);
       expect(find.text('1. Onion'), findsOneWidget);
-      expect(find.text('1.5 kg'), findsOneWidget);
+      expect(find.text('1 1/2 kg'), findsOneWidget);
       expect(find.text('2. Milk'), findsOneWidget);
       expect(find.text('1 L'), findsOneWidget);
       expect(find.text('₹116'), findsOneWidget);
       expect(find.text('Note: Delivered at home'), findsOneWidget);
       expect(find.text('Thank you for shopping!'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('supports kg fraction quick chips and Malayalam item names', (
+      tester,
+    ) async {
+      await tester.pumpWidget(const MaterialApp(home: BillMakerScreen()));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('bill_item_name_field')),
+        'സവാള',
+      );
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('kg').last);
+      await tester.pumpAndSettle();
+
+      // Quick kg fraction chips appear
+      expect(find.byKey(const Key('bill_quick_qty_1/4')), findsOneWidget);
+      expect(find.byKey(const Key('bill_quick_qty_1/2')), findsOneWidget);
+      expect(find.byKey(const Key('bill_quick_qty_3/4')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('bill_quick_qty_1/2')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('bill_item_price_field')),
+        '40',
+      );
+      await tester.tap(find.byKey(const Key('bill_add_item_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('സവാള'), findsWidgets);
+      expect(find.text('1/2 kg • Veg'), findsOneWidget);
+      expect(
+        BillItemHistoryService.instance.savedFor(BillCategory.vegetable),
+        contains('സവാള'),
+      );
     });
   });
 }
