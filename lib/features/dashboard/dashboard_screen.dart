@@ -4,6 +4,7 @@ import '../../core/permissions/app_permissions.dart';
 import '../../core/services/salary_settings_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_utils.dart';
+import '../bill_maker/bill_maker_screen.dart';
 import '../daily_log/add_edit_daily_log_screen.dart';
 import '../daily_log/daily_log_controller.dart';
 import '../fixed_bills/fixed_bills_controller.dart';
@@ -159,6 +160,16 @@ class DashboardScreen extends StatelessWidget {
                   ],
                 ),
               ],
+              const SizedBox(height: 10),
+              _BillMakerBannerButton(
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const BillMakerScreen(),
+                    ),
+                  );
+                },
+              ),
               const SizedBox(height: 12),
               Card(
                 child: Padding(
@@ -363,6 +374,84 @@ class DashboardScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _BillMakerBannerButton extends StatelessWidget {
+  const _BillMakerBannerButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppTheme.brandTeal.withValues(alpha: 0.10),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        key: const Key('dashboard_bill_maker_button'),
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: AppTheme.brandTeal.withValues(alpha: 0.25),
+            ),
+          ),
+          child: Row(
+            children: [
+              ClipOval(
+                child: Image.asset(
+                  'assets/icons/play_store_512.png',
+                  width: 34,
+                  height: 34,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) => const Icon(
+                    Icons.receipt_long,
+                    color: AppTheme.brandTeal,
+                    size: 24,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Bill Maker — Grocery & Veg Receipt',
+                      style: TextStyle(
+                        color: AppTheme.brandTeal,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      'Add items, qty & price • Share on WhatsApp',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(fontSize: 11.5),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.receipt_long_outlined,
+                color: AppTheme.brandTeal,
+                size: 20,
+              ),
+              const SizedBox(width: 2),
+              const Icon(
+                Icons.chevron_right,
+                color: AppTheme.brandTeal,
+                size: 20,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
