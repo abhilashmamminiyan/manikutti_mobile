@@ -143,8 +143,12 @@ class _ModeBalanceProgress extends StatelessWidget {
     final remaining = income - spent;
     final isNegative = remaining < 0;
     final accent = isNegative ? AppTheme.expenseRed : color;
-    final ratio = income > 0 ? (spent / income).clamp(0.0, 1.0) : (spent > 0 ? 1.0 : 0.0);
-    final pctUsed = income > 0 ? ((spent / income) * 100).round() : (spent > 0 ? 100 : 0);
+    final ratio = income > 0
+        ? (spent / income).clamp(0.0, 1.0)
+        : (spent > 0 ? 1.0 : 0.0);
+    final pctUsed = income > 0
+        ? ((spent / income) * 100).round()
+        : (spent > 0 ? 100 : 0);
 
     final subtitle = income > 0
         ? '${AppDateUtils.formatRupees(spent)} of ${AppDateUtils.formatRupees(income)} used ($pctUsed%)'
@@ -185,10 +189,7 @@ class _ModeBalanceProgress extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 4),
-        Text(
-          subtitle,
-          style: textTheme.bodySmall,
-        ),
+        Text(subtitle, style: textTheme.bodySmall),
       ],
     );
   }

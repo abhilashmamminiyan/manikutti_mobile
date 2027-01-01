@@ -227,7 +227,8 @@ class DashboardScreen extends StatelessWidget {
                           ),
                         ],
                       ),
-                      if (summary.cashIncome > 0 || summary.onlineIncome > 0) ...[
+                      if (summary.cashIncome > 0 ||
+                          summary.onlineIncome > 0) ...[
                         const SizedBox(height: 10),
                         Row(
                           children: [
