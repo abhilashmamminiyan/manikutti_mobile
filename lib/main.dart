@@ -6,6 +6,7 @@ import 'core/services/app_lock_service.dart';
 import 'core/services/auth_service.dart';
 import 'core/services/custom_options_service.dart';
 import 'core/services/salary_settings_service.dart';
+import 'core/services/saving_365_service.dart';
 import 'core/services/sync_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
@@ -25,6 +26,7 @@ Future<void> main() async {
     AppLockService.instance.init(),
     AuthService.instance.init(),
     SyncService.instance.init(),
+    Saving365Service.instance.init(),
   ]);
   await AppDatabase.instance.init();
   await Future.wait([

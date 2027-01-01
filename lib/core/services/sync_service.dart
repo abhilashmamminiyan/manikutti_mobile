@@ -11,8 +11,10 @@ import '../../features/money/money_controller.dart';
 import '../db/app_database.dart';
 import '../models/daily_log_entry.dart';
 import '../models/fixed_bill.dart';
+import '../models/saving_365_models.dart';
 import '../models/transaction_entry.dart';
 import 'auth_service.dart';
+import 'saving_365_service.dart';
 
 class PendingDelete {
   const PendingDelete({required this.table, required this.id});
@@ -126,8 +128,12 @@ class SyncService extends ChangeNotifier {
   Future<void> refreshPendingCount() async {
     final unsyncedTx = await AppDatabase.instance.getUnsyncedTransactions();
     final unsyncedLogs = await AppDatabase.instance.getUnsyncedDailyLogs();
+    final unsyncedSaving365 = Saving365Service.instance.unsyncedTicks.length;
     _pendingCount =
-        unsyncedTx.length + unsyncedLogs.length + _pendingDeletes.length;
+        unsyncedTx.length +
+        unsyncedLogs.length +
+        unsyncedSaving365 +
+        _pendingDeletes.length;
     notifyListeners();
   }
 
@@ -246,6 +252,10 @@ class SyncService extends ChangeNotifier {
           .where((e) => e.table == 'dailyLogs')
           .map((e) => e.id)
           .toSet();
+      final deletedSaving365Ids = remainingDeletes
+          .where((e) => e.table == 'saving365')
+          .map((e) => e.id)
+          .toSet();
 
       // 2. Push unsynced local writes & pull latest remote rows.
       final unsyncedTx = (await db.getUnsyncedTransactions())
@@ -256,6 +266,9 @@ class SyncService extends ChangeNotifier {
           .toList();
       final fixedBills = (await db.getFixedBills())
           .where((bill) => !deletedBillIds.contains(bill.id))
+          .toList();
+      final unsyncedSaving365 = Saving365Service.instance.unsyncedTicks
+          .where((tick) => !deletedSaving365Ids.contains(tick.id))
           .toList();
 
       final payload = {
@@ -300,6 +313,9 @@ class SyncService extends ChangeNotifier {
               },
             )
             .toList(),
+        'saving365': unsyncedSaving365
+            .map((tick) => tick.toApiPayload())
+            .toList(),
       };
 
       final response = await http.post(
@@ -322,8 +338,10 @@ class SyncService extends ChangeNotifier {
 
       final pushedTxIds = unsyncedTx.map((e) => e.id).toList();
       final pushedLogIds = unsyncedLogs.map((e) => e.id).toList();
+      final pushedSaving365Ids = unsyncedSaving365.map((e) => e.id).toList();
       await db.markTransactionsSynced(pushedTxIds);
       await db.markDailyLogsSynced(pushedLogIds);
+      await Saving365Service.instance.markSynced(pushedSaving365Ids);
 
       final remoteTx = ((body['transactions'] as List?) ?? const [])
           .map((raw) => _txFromApi(raw as Map<String, dynamic>))
@@ -333,6 +351,15 @@ class SyncService extends ChangeNotifier {
           .toList();
       final remoteLogs = ((body['dailyLogs'] as List?) ?? const [])
           .map((raw) => _logFromApi(raw as Map<String, dynamic>))
+          .toList();
+      final remoteSaving365 = ((body['saving365'] as List?) ?? const [])
+          .map(
+            (raw) => Saving365Tick.fromJson(
+              raw as Map<String, dynamic>,
+              syncedOverride: true,
+            ),
+          )
+          .whereType<Saving365Tick>()
           .toList();
 
       // Guard against mid-flight local writes and still-pending deletes.
@@ -363,6 +390,10 @@ class SyncService extends ChangeNotifier {
       )) {
         await db.upsertRemoteDailyLog(log);
       }
+      await Saving365Service.instance.mergeRemoteTicks(
+        remoteSaving365,
+        pendingDeleteIds: deletedSaving365Ids,
+      );
 
       final now = DateTime.now();
       _lastSyncAt = now;

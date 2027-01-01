@@ -85,6 +85,7 @@ class V1Defaults {
     'Salary',
     'Monthly Bonus',
     'Project Bonus',
+    'Previous Balance',
     'Other',
   ];
 

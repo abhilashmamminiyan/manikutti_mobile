@@ -140,4 +140,73 @@ void main() {
       expect(find.text('1 logs • 1 places'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'Dashboard shows Cash & Online remaining balances when income is logged',
+    (tester) async {
+      final moneyRepo = _EmptyMoneyRepo();
+      moneyRepo.items.addAll([
+        TransactionEntry(
+          id: 'open_cash',
+          dateUtc: AppDateUtils.toUtcIso(DateTime(2027, 1, 1, 9)),
+          type: 'income',
+          incomeKind: 'Previous Balance',
+          paymentMode: 'Cash',
+          amount: 700,
+          category: 'Previous Balance',
+        ),
+        TransactionEntry(
+          id: 'open_online',
+          dateUtc: AppDateUtils.toUtcIso(DateTime(2027, 1, 1, 9)),
+          type: 'income',
+          incomeKind: 'Previous Balance',
+          paymentMode: 'Online',
+          amount: 657,
+          category: 'Previous Balance',
+        ),
+        TransactionEntry(
+          id: 'spend_cash',
+          dateUtc: AppDateUtils.toUtcIso(DateTime(2027, 1, 1, 11)),
+          type: 'expense',
+          paymentMode: 'Cash',
+          amount: 30,
+          category: 'Food',
+        ),
+      ]);
+
+      MoneyController.instance.useRepositoryForTesting(moneyRepo);
+      FixedBillsController.instance.useRepositoryForTesting(_SeededBillsRepo());
+      DailyLogController.instance.useRepositoryForTesting(_EmptyDiaryRepo());
+
+      await Future.wait([
+        MoneyController.instance.loadMonth(DateTime(2027, 1)),
+        FixedBillsController.instance.loadBills(),
+        DailyLogController.instance.loadMonth(DateTime(2027, 1)),
+      ]);
+
+      await tester.pumpWidget(const ManikuttiApp());
+      await tester.pumpAndSettle();
+
+      // Cash & Online remaining balances appear in the Monthly Income vs. Expense card
+      expect(find.text('₹670'), findsOneWidget);
+      expect(find.text('₹657'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Cash & Online Balance'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cash & Online Balance'), findsOneWidget);
+      expect(find.text('₹670 left'), findsOneWidget);
+      expect(find.text('₹657 left'), findsOneWidget);
+      expect(find.text('₹30 of ₹700 used (4%)'), findsOneWidget);
+      expect(find.text('₹0 of ₹657 used (0%)'), findsOneWidget);
+      expect(
+        find.text('Spending mix: Cash 100% · Online 0%'),
+        findsOneWidget,
+      );
+    },
+  );
 }
