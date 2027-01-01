@@ -140,11 +140,62 @@ void main() {
       expect(summary.otherIncome, 0);
       expect(summary.totalIncome, 20000);
       expect(summary.totalExpense, 12850);
+      expect(summary.cashIncome, 0);
+      expect(summary.onlineIncome, 20000);
       expect(summary.cashSpent, 350);
       expect(summary.onlineSpent, 12500);
+      expect(summary.cashBalance, -350);
+      expect(summary.onlineBalance, 7500);
       expect(summary.net, 7150);
       expect(summary.expenseByCategory.keys.first, 'Home Loan');
       expect(summary.expenseByCategory['Food'], 350);
+    });
+
+    test('computes remaining Cash (In Hand) and Online balances for opening balances', () {
+      final openingEntries = [
+        TransactionEntry(
+          id: 'open_cash',
+          dateUtc: AppDateUtils.toUtcIso(DateTime(2027, 1, 1, 9)),
+          type: 'income',
+          incomeKind: 'Previous Balance',
+          paymentMode: 'Cash',
+          amount: 700,
+          category: 'Previous Balance',
+          note: 'Hand cash from Dec',
+        ),
+        TransactionEntry(
+          id: 'open_online',
+          dateUtc: AppDateUtils.toUtcIso(DateTime(2027, 1, 1, 9)),
+          type: 'income',
+          incomeKind: 'Previous Balance',
+          paymentMode: 'Online',
+          amount: 657,
+          category: 'Previous Balance',
+          note: 'Account balance from Dec',
+        ),
+        TransactionEntry(
+          id: 'spend_cash',
+          dateUtc: AppDateUtils.toUtcIso(DateTime(2027, 1, 1, 11)),
+          type: 'expense',
+          paymentMode: 'Cash',
+          amount: 30,
+          category: 'Food',
+          note: 'Tea',
+        ),
+      ];
+
+      final summary = MonthlySummary.fromEntries(openingEntries);
+      expect(summary.totalIncome, 1357);
+      expect(summary.otherIncome, 1357);
+      expect(summary.cashIncome, 700);
+      expect(summary.onlineIncome, 657);
+      expect(summary.cashSpent, 30);
+      expect(summary.onlineSpent, 0);
+      expect(summary.cashBalance, 670);
+      expect(summary.onlineBalance, 657);
+      expect(summary.net, 1327);
+      expect(summary.cashSpentRatio, closeTo(30 / 700, 0.0001));
+      expect(summary.onlineSpentRatio, 0);
     });
 
     test('filters by type, payment mode, category, and search query', () {

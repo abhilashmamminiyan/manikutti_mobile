@@ -8,7 +8,7 @@ import '../../core/utils/date_utils.dart';
 /// Filter options for the Money tab.
 enum MoneyTypeFilter { all, income, expense }
 
-/// Monthly income vs. expense summary (no running balance tracking).
+/// Monthly income vs. expense summary with per-mode (Cash / Online) balance.
 class MonthlySummary {
   const MonthlySummary({
     required this.totalIncome,
@@ -16,6 +16,8 @@ class MonthlySummary {
     required this.bonusIncome,
     required this.otherIncome,
     required this.totalExpense,
+    required this.cashIncome,
+    required this.onlineIncome,
     required this.cashSpent,
     required this.onlineSpent,
     required this.expenseByCategory,
@@ -27,6 +29,8 @@ class MonthlySummary {
     bonusIncome: 0,
     otherIncome: 0,
     totalExpense: 0,
+    cashIncome: 0,
+    onlineIncome: 0,
     cashSpent: 0,
     onlineSpent: 0,
     expenseByCategory: {},
@@ -37,23 +41,37 @@ class MonthlySummary {
   final double bonusIncome;
   final double otherIncome;
   final double totalExpense;
+  final double cashIncome;
+  final double onlineIncome;
   final double cashSpent;
   final double onlineSpent;
   final Map<String, double> expenseByCategory;
 
   double get net => totalIncome - totalExpense;
+  double get cashBalance => cashIncome - cashSpent;
+  double get onlineBalance => onlineIncome - onlineSpent;
+  double get cashSpentRatio => cashIncome > 0 ? cashSpent / cashIncome : 0;
+  double get onlineSpentRatio =>
+      onlineIncome > 0 ? onlineSpent / onlineIncome : 0;
 
   factory MonthlySummary.fromEntries(List<TransactionEntry> entries) {
     double salary = 0;
     double bonus = 0;
     double otherInc = 0;
     double expense = 0;
+    double cashIn = 0;
+    double onlineIn = 0;
     double cash = 0;
     double online = 0;
     final byCategory = <String, double>{};
 
     for (final entry in entries) {
       if (entry.isIncome) {
+        if (entry.isCash) {
+          cashIn += entry.amount;
+        } else {
+          onlineIn += entry.amount;
+        }
         if (entry.isSalary) {
           salary += entry.amount;
         } else if (entry.isBonus) {
@@ -82,6 +100,8 @@ class MonthlySummary {
       bonusIncome: bonus,
       otherIncome: otherInc,
       totalExpense: expense,
+      cashIncome: cashIn,
+      onlineIncome: onlineIn,
       cashSpent: cash,
       onlineSpent: online,
       expenseByCategory: Map<String, double>.fromEntries(sortedEntries),
