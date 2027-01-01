@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/models/saving_365_models.dart';
 import '../../core/services/auth_service.dart';
+import '../../core/services/saving_365_reminder_service.dart';
 import '../../core/services/saving_365_service.dart';
 import '../../core/services/sync_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -410,6 +411,129 @@ class _Saving365ScreenState extends State<Saving365Screen> {
     noteController.dispose();
   }
 
+  Future<void> _showReminderSheet() async {
+    final reminder = Saving365ReminderService.instance;
+    var enabled = reminder.isEnabled;
+    var time = TimeOfDay(hour: reminder.hour, minute: reminder.minute);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final formatted = time.format(ctx);
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.notifications_active_outlined, color: AppTheme.brandTeal),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Daily Saving Reminder',
+                      style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Get a daily notification on your phone to tick today\'s box — works offline too.',
+                  style: Theme.of(ctx).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 12),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Enable daily reminder'),
+                  subtitle: Text(enabled ? 'Every day at $formatted' : 'Turned off'),
+                  value: enabled,
+                  onChanged: (val) => setSheetState(() => enabled = val),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.access_time_outlined),
+                  title: const Text('Reminder time'),
+                  trailing: Text(
+                    formatted,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.brandTeal,
+                    ),
+                  ),
+                  onTap: () async {
+                    final picked = await showTimePicker(
+                      context: ctx,
+                      initialTime: time,
+                    );
+                    if (picked != null) {
+                      setSheetState(() => time = picked);
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () async {
+                          await reminder.sendTestNotification(
+                            title: 'Saving 365 — Test Reminder',
+                            body: 'Notifications are working! Tap to tick today\'s box.',
+                          );
+                          if (!ctx.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Test notification sent!')),
+                          );
+                        },
+                        child: const Text('Test Alert'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () async {
+                          if (enabled) {
+                            final ok = await reminder.enableDaily(
+                              hour: time.hour,
+                              minute: time.minute,
+                            );
+                            if (!ctx.mounted) return;
+                            Navigator.of(ctx).pop();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  ok
+                                      ? 'Daily reminder set for $formatted'
+                                      : 'Notification permission denied in Android settings.',
+                                ),
+                              ),
+                            );
+                          } else {
+                            await reminder.disable();
+                            if (!ctx.mounted) return;
+                            Navigator.of(ctx).pop();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Daily reminder turned off.')),
+                            );
+                          }
+                        },
+                        child: const Text('Save'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   String _formatSavedDate(String utcIso) {
     final dt = DateTime.tryParse(utcIso)?.toLocal();
     if (dt == null) return utcIso;
@@ -450,6 +574,24 @@ class _Saving365ScreenState extends State<Saving365Screen> {
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
         actions: [
+          ListenableBuilder(
+            listenable: Saving365ReminderService.instance,
+            builder: (context, _) {
+              final enabled = Saving365ReminderService.instance.isEnabled;
+              return IconButton(
+                key: const Key('saving_365_reminder_btn'),
+                tooltip: enabled
+                    ? 'Daily reminder on (${Saving365ReminderService.instance.formattedTime})'
+                    : 'Set daily reminder',
+                onPressed: _showReminderSheet,
+                icon: Icon(
+                  enabled
+                      ? Icons.notifications_active
+                      : Icons.notifications_outlined,
+                ),
+              );
+            },
+          ),
           ListenableBuilder(
             listenable: Listenable.merge([sync, service]),
             builder: (context, _) {
